@@ -1,4 +1,5 @@
 import { API_BASE as BASE_URL } from "./config";
+import { inDemo, setDemo } from "./demoMode";
 
 // Sessions live in an HttpOnly cookie that the server sets on login. Page
 // scripts can't read it (so an XSS bug can't steal it), and this file never
@@ -24,6 +25,7 @@ export function isServerUnavailable(err) {
 }
 
 async function apiFetch(path, options = {}) {
+  if (inDemo()) return (await import("../demo/api")).answer(path, options);
   let res;
   try {
     res = await fetch(`${BASE_URL}${path}`, {
@@ -62,7 +64,18 @@ export function getMe() {
   return apiFetch("/auth/me");
 }
 
+/** Starts the demo in this tab: a fresh made-up account that needs no server. */
+export async function startDemo() {
+  (await import("../demo/api")).reset();
+  setDemo(true);
+  return getMe();
+}
+
 export function logout() {
+  if (inDemo()) {
+    setDemo(false);
+    return Promise.resolve(null);
+  }
   return apiFetch("/auth/logout", { method: "POST" });
 }
 

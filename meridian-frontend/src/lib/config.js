@@ -4,6 +4,9 @@
 // session cookie same-origin.
 export const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8080/api";
 
+// A build with VITE_DEMO_ONLY=true is the demo and nothing else: it can be hosted as plain files, with no backend.
+export const DEMO_ONLY = import.meta.env.VITE_DEMO_ONLY === "true";
+
 // The live-price websocket sits next to the API, on ws:// or wss:// to match.
 export function socketUrl() {
   const api = new URL(API_BASE, window.location.href);

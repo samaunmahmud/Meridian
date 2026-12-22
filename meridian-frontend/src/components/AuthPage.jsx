@@ -1,6 +1,7 @@
 import { newYorkTime, SKIES, skyAt } from "../lib/marketDay";
 import { useEffect, useId, useState } from "react";
-import { forgotPassword, login, register, resetPassword } from "../lib/api";
+import { forgotPassword, login, register, resetPassword, startDemo } from "../lib/api";
+import DemoButton from "./DemoButton";
 import Icon from "./Icon";
 import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
@@ -90,6 +91,11 @@ export default function AuthPage({ onAuthenticated, resetToken = null, onResetDo
     setMode(next);
     setError(null);
     setInfo(null);
+  }
+
+  function openDemo() {
+    setError(null);
+    startDemo().then(onAuthenticated).catch(() => setError("Couldn't open the demo. Check your connection and try again."));
   }
 
   async function handleSubmit(e) {
@@ -311,6 +317,7 @@ export default function AuthPage({ onAuthenticated, resetToken = null, onResetDo
             >
               {submitting ? "Please wait…" : COPY.button}
             </button>
+            {isTab && <DemoButton onClick={openDemo} />}
           </form>
           </div>
 

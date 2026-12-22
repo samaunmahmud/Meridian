@@ -1,11 +1,12 @@
 import { useEffect } from "react";
+import DemoButton from "./DemoButton";
 import { LogoMark } from "./Logo";
 
 const RETRY_EVERY_MS = 15000;
 
 // Shown instead of the login page when the server could not say whether anyone is signed in (it is down,
 // or its database is): a login form would only fail, and would suggest the session had ended.
-export default function ServiceUnavailable({ onRetry, retrying }) {
+export default function ServiceUnavailable({ onRetry, retrying, onDemo }) {
   useEffect(() => {
     const timer = setInterval(onRetry, RETRY_EVERY_MS);
     return () => clearInterval(timer);
@@ -28,6 +29,12 @@ export default function ServiceUnavailable({ onRetry, retrying }) {
         >
           {retrying ? "Trying…" : "Try again"}
         </button>
+        {onDemo && (
+          <div className="mt-10 pt-8 border-t border-line">
+            <p className="text-sm text-muted mb-4">The demo doesn't need the server.</p>
+            <DemoButton onClick={onDemo} />
+          </div>
+        )}
       </div>
     </main>
   );

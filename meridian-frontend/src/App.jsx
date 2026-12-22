@@ -1,18 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import AuthPage from "./components/AuthPage";
+import Skeleton from "./components/Skeleton";
 import Sidebar, { MobileNav } from "./components/Sidebar";
 import Topbar from "./components/Topbar";
 import BalanceHero from "./components/BalanceHero";
 import InvestmentsList from "./components/InvestmentsList";
-import StockPage from "./components/StockPage";
 import Watchlist from "./components/Watchlist";
 import TopMovers from "./components/TopMovers";
-import PortfolioSummary from "./components/PortfolioSummary";
-import PortfolioAllocation from "./components/PortfolioAllocation";
-import PerformancePanel from "./components/PerformancePanel";
-import BenchmarkChart from "./components/BenchmarkChart";
-import RiskPanel from "./components/RiskPanel";
 import { savedBenchmark } from "./lib/benchmarkChoice";
 import RecentActivity from "./components/RecentActivity";
 import RebalancePanel from "./components/RebalancePanel";
@@ -24,6 +19,7 @@ import ActivityFeed from "./components/ActivityFeed";
 import RecurringOrdersPanel from "./components/RecurringOrdersPanel";
 import SettingsPanel from "./components/SettingsPanel";
 import ToastContainer from "./components/ToastContainer";
+import DemoBanner from "./components/DemoBanner";
 import VerifyEmailBanner from "./components/VerifyEmailBanner";
 import ServiceUnavailable from "./components/ServiceUnavailable";
 import Modal from "./components/Modal";
@@ -31,10 +27,19 @@ import AddMoneyModal from "./components/AddMoneyModal";
 import ConvertModal from "./components/ConvertModal";
 import CommandPalette from "./components/CommandPalette";
 import { NAV_ITEMS } from "./components/Sidebar";
-import { getMe, getTickers, getWallets, isServerUnavailable, logout, verifyEmail } from "./lib/api";
+import { getMe, getTickers, getWallets, isServerUnavailable, logout, startDemo, verifyEmail } from "./lib/api";
+import { inDemo } from "./lib/demoMode";
 import { usePriceSocket } from "./lib/usePriceSocket";
 import { showToast } from "./lib/toast";
 import { setTheme } from "./lib/useTheme";
+
+// Pages with charts load when opened; the chart library is most of the app's weight.
+const StockPage = lazy(() => import("./components/StockPage"));
+const PortfolioSummary = lazy(() => import("./components/PortfolioSummary"));
+const PortfolioAllocation = lazy(() => import("./components/PortfolioAllocation"));
+const PerformancePanel = lazy(() => import("./components/PerformancePanel"));
+const BenchmarkChart = lazy(() => import("./components/BenchmarkChart"));
+const RiskPanel = lazy(() => import("./components/RiskPanel"));
 
 const TITLES = {
   home: "Home",
@@ -131,6 +136,13 @@ export default function App() {
   useEffect(() => {
     checkSession();
   }, [checkSession]);
+
+  function openDemo() {
+    startDemo().then((me) => {
+      setUnavailable(false);
+      setSession(me);
+    });
+  }
 
   // Opened from the "confirm your email" link.
   useEffect(() => {
@@ -288,7 +300,7 @@ export default function App() {
     { id: "logout", group: "Actions", label: "Log out", icon: "logout", keywords: ["sign out"], run: handleLogout },
   ];
 
-  if (unavailable && !session) return <ServiceUnavailable onRetry={checkSession} retrying={checking} />;
+  if (unavailable && !session) return <ServiceUnavailable onRetry={checkSession} retrying={checking} onDemo={openDemo} />;
   if (session === undefined) return null;
   // Opening a reset link always shows the "choose a new password" form, even
   // if someone is signed in (the reset ends their session anyway).
@@ -325,6 +337,7 @@ export default function App() {
       <Sidebar activeTab={activeTab} onTabChange={changeTab} userEmail={session.email} onLogout={handleLogout} />
 
       <div className="flex-1 min-w-0 pb-24 lg:pb-0">
+        {inDemo() && <DemoBanner onLeave={handleLogout} />}
         <Topbar
           title={stock ? stock.name : TITLES[activeTab]}
           hideTitle={!!stock || activeTab === "home"}
@@ -344,6 +357,7 @@ export default function App() {
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
           >
+            <Suspense fallback={<div className={PAGE_PADDING}><Skeleton className="h-[520px] w-full rounded-[28px]" /></div>}>
             {stock && (
               <main id="main-content" tabIndex={-1} data-ring-parent className={PAGE_PADDING}>
                 <StockPage
@@ -400,6 +414,7 @@ export default function App() {
               </main>
             )}
 
+            </Suspense>
             {!stock && activeTab === "alerts" && <AlertsPanel />}
             {!stock && activeTab === "accounts" && <AccountsPanel />}
             {!stock && activeTab === "activity" && <ActivityFeed refreshKey={refreshKey} />}

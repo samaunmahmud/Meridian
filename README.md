@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/hero.png" alt="Meridian in dark and light: the Home screen with a $96,614 balance up 7.02% all time and a watchlist with sparklines, NVIDIA's stock page on a phone, the Portfolio page with holdings, and the trade sheet buying NVIDIA" width="100%" />
+  <img src="docs/screenshots/hero.png" alt="Meridian: Home under a daytime New York sky, and at dawn on a phone" width="100%" />
 </p>
 
 <h1 align="center">Meridian: practise investing without risking a penny</h1>
@@ -44,6 +44,7 @@
 - [How it works](#how-it-works)
 - [Getting the money right](#getting-the-money-right)
 - [Security](#security)
+- [The browser demo](#the-browser-demo)
 - [Getting started](#getting-started)
 - [Deploying with Docker](#deploying-with-docker)
 - [Running it in production](#running-it-in-production)
@@ -87,7 +88,7 @@ Sign up and you get a virtual account. From there:
 | **WebSocket fan-out** | a price update reaches **1,000 connected clients in about 20 ms** |
 | **Database outage** | `/api/health` answers 503 within 5 s; everything works again **2–4 s after MySQL returns**, with nobody signed out |
 | **History clean-up** | 300,000 one-minute prices (208 days) shrank to **about 12,000 rows in 12 s**, with no visible change to any chart |
-| **Tests** | **340 backend (JUnit) + 247 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
+| **Tests** | **340 backend (JUnit) + 301 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
 
 The load numbers come from one 8-core Mac running the load generator, the backend and MySQL together, so treat them as a floor, not production sizing. The scripts and method are in [`scripts/load-test`](scripts/load-test/README.md).
 
@@ -120,9 +121,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 | :---: | :---: | :---: |
 | ![Home at 02:45 in London: a night sky over New York, with the market opening in 11 hours 45 minutes](docs/screenshots/sky-night.png) | ![Home during trading: a blue sky with the sun on the session, and time left until the close](docs/screenshots/sky-open.png) | <img src="docs/screenshots/sky-dawn-phone.png" alt="Home on a phone at dawn in New York" width="220"> |
 
-<sub>The new home screen, shown with made-up figures. The screenshots below were taken before it, in the earlier colours.</sub>
-
-Every screen comes in both themes; the app follows your device's setting, and the sun / moon switch overrides it. All of them show a seeded demo account with months of trading history.
+Every screen comes in both themes; the app follows your device's setting, and the sun / moon switch overrides it. All of them are the browser demo, so the prices and the account are made up.
 
 | Dark | Light |
 | :---: | :---: |
@@ -132,12 +131,14 @@ Every screen comes in both themes; the app follows your device's setting, and th
 | ![A stock's page, dark theme: Price chart, key stats and the trade form, with the stock and wallet as tappable rows](docs/screenshots/stock-dark.png) | ![A stock's page, light theme](docs/screenshots/stock-light.png) |
 | **Portfolio** | |
 | ![Portfolio, dark theme: Total value over the past month, holdings with profit and loss, and the trade form](docs/screenshots/portfolio-dark.png) | ![Portfolio, light theme](docs/screenshots/portfolio-light.png) |
-| **You vs the market and target allocation** | |
-| ![You vs the market and target allocation, dark theme: Time-weighted return against SPY, and the trades that bring each holding back to its target](docs/screenshots/insights-dark.png) | ![You vs the market and target allocation, light theme](docs/screenshots/insights-light.png) |
+| **Risk** | |
+| ![Risk, dark theme: volatility, deepest fall, Sharpe and Sortino ratios, how far below its high the portfolio has been, and four checks](docs/screenshots/risk-dark.png) | ![Risk, light theme](docs/screenshots/risk-light.png) |
+| **Target allocation** | |
+| ![Target allocation, dark theme: the trades that bring each holding back to its target](docs/screenshots/targets-dark.png) | ![Target allocation, light theme](docs/screenshots/targets-light.png) |
 | **Order history** | |
 | ![Order history, dark theme: Grouped by day like a bank statement: what each order cost or paid, its fee, status, note and profit](docs/screenshots/orders-dark.png) | ![Order history, light theme](docs/screenshots/orders-light.png) |
 | **The whole stock page** | |
-| ![The whole stock page, dark theme: Your position, open orders, notes and target price, dividends and company news](docs/screenshots/stock-full-dark.png) | ![The whole stock page, light theme](docs/screenshots/stock-full-light.png) |
+| ![The whole stock page, dark theme: Your position, open orders, and notes and target price](docs/screenshots/stock-full-dark.png) | ![The whole stock page, light theme](docs/screenshots/stock-full-light.png) |
 
 ### On a phone
 
@@ -196,6 +197,21 @@ A paper-trading app is still a ledger, and a race in money code doesn't crash; i
 - **Emails only to confirmed addresses.** Notifications go out only after the address is verified.
 - **No database on the host.** In the Docker setup MySQL is reachable only by the backend.
 - **Formula-safe CSV.** Exported cells that start with `=`, `+`, `-` or `@` are escaped, so a ticker name can't run as a spreadsheet formula.
+
+## The browser demo
+
+Press **Try the demo** on the login page, or build a copy that is only the demo and host it as plain files:
+
+```sh
+cd meridian-frontend && npm ci && VITE_DEMO_ONLY=true npm run build   # then serve dist/
+```
+
+It isn't a recording. A small exchange in [`src/demo`](meridian-frontend/src/demo) fills orders by the server's rules: New York hours and holidays, commission, reservations, take-profit and stop-loss pairs, trailing stops and three wallets.
+
+- **Prices are made up** by a function of time, so a chart, an old trade and the live price always agree. There is no made-up news and there are no made-up dividends.
+- **Everything is derived** from the list of orders and transactions, so the pages can't disagree. Tests check that profit less commission is exactly the distance from the money put in.
+- **It can't drift from the API unnoticed.** A contract test reads the server's Java response records and fails if the demo's answers have different fields.
+- **The trade-off:** the order rules now exist twice, in Java and in JavaScript. The Java version is the real one, with locks and a database; the demo has one user and one thread.
 
 ## Getting started
 
@@ -479,6 +495,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 
 ### Added since v1.0.0
 
+- **Browser demo (December 2026):** the whole app with a working exchange and no server. Charts now load only when opened, which cut the first JavaScript download from 263 KB to 141 KB (gzipped).
 - **The sky over New York (December 2026):** a new home screen, colours and type, built around the exchange's clock.
 - **Linked exits (December 2026):** a take-profit and a stop-loss on the same shares, on their own or attached to a buy.
 - **Risk report (December 2026):** volatility, drawdown, Sharpe, Sortino, beta and checks on how the money is spread.
