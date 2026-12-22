@@ -1,6 +1,6 @@
 package com.meridian.backend.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.meridian.backend.dto.HoldingResponse;
 import com.meridian.backend.mail.EmailNotifier;
 import com.meridian.backend.market.MarketCalendar;

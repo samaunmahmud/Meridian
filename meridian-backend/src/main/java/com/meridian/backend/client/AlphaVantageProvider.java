@@ -1,6 +1,6 @@
 package com.meridian.backend.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.meridian.backend.dto.NewsArticleResponse;
 import com.meridian.backend.dto.TickerSearchResult;
 import com.meridian.backend.exception.MarketDataUnavailableException;
@@ -102,13 +102,13 @@ public class AlphaVantageProvider implements MarketDataProvider {
         List<NewsArticleResponse> articles = new ArrayList<>();
         if (response == null || response.getFeed() == null) return articles;
         for (JsonNode item : response.getFeed()) {
-            String url = NewsLinks.web(item.path("url").asText(null));
-            String headline = NewsLinks.text(item.path("title").asText(null));
+            String url = NewsLinks.web(item.path("url").asString(null));
+            String headline = NewsLinks.text(item.path("title").asString(null));
             if (url == null || headline == null) continue;
-            articles.add(new NewsArticleResponse(headline, NewsLinks.text(item.path("summary").asText(null)),
-                    NewsLinks.text(item.path("source").asText(null)), url,
-                    NewsLinks.secure(item.path("banner_image").asText(null)),
-                    publishedAt(item.path("time_published").asText(null)), sentimentFor(item, ticker)));
+            articles.add(new NewsArticleResponse(headline, NewsLinks.text(item.path("summary").asString(null)),
+                    NewsLinks.text(item.path("source").asString(null)), url,
+                    NewsLinks.secure(item.path("banner_image").asString(null)),
+                    publishedAt(item.path("time_published").asString(null)), sentimentFor(item, ticker)));
         }
         return articles;
     }
@@ -119,10 +119,10 @@ public class AlphaVantageProvider implements MarketDataProvider {
         List<DividendEvent> dividends = new ArrayList<>();
         if (response == null || response.getData() == null) return dividends;
         for (JsonNode item : response.getData()) {
-            LocalDate exDate = date(item.path("ex_dividend_date").asText(null));
-            BigDecimal amount = parse(item.path("amount").asText(null), symbol + " dividend");
+            LocalDate exDate = date(item.path("ex_dividend_date").asString(null));
+            BigDecimal amount = parse(item.path("amount").asString(null), symbol + " dividend");
             if (exDate == null || amount == null || amount.signum() <= 0) continue;
-            LocalDate payDate = date(item.path("payment_date").asText(null));
+            LocalDate payDate = date(item.path("payment_date").asString(null));
             dividends.add(new DividendEvent(exDate, payDate == null ? exDate : payDate, amount));
         }
         return dividends;
@@ -151,8 +151,8 @@ public class AlphaVantageProvider implements MarketDataProvider {
     // The rating of this ticker in the article ("Somewhat-Bullish" counts as bullish).
     private static String sentimentFor(JsonNode item, String ticker) {
         for (JsonNode rating : item.path("ticker_sentiment")) {
-            if (!ticker.equalsIgnoreCase(rating.path("ticker").asText(""))) continue;
-            String label = rating.path("ticker_sentiment_label").asText("");
+            if (!ticker.equalsIgnoreCase(rating.path("ticker").asString(""))) continue;
+            String label = rating.path("ticker_sentiment_label").asString("");
             if (label.contains("Bullish")) return "Bullish";
             if (label.contains("Bearish")) return "Bearish";
             if (label.contains("Neutral")) return "Neutral";
