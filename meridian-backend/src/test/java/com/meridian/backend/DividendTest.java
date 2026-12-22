@@ -24,7 +24,7 @@ import com.meridian.backend.service.PerformanceService;
 import com.meridian.backend.service.PortfolioService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -42,7 +42,7 @@ class DividendTest extends IntegrationTestBase {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
-    @MockBean MarketDataProvider provider;
+    @MockitoBean MarketDataProvider provider;
     @Autowired DividendService dividendService;
     @Autowired PortfolioService portfolioService;
     @Autowired PerformanceService performanceService;

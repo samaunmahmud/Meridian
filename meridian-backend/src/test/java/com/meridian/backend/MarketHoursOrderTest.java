@@ -19,7 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.TestPropertySource;
@@ -56,7 +56,7 @@ class MarketHoursOrderTest extends IntegrationTestBase {
         }
     }
 
-    @MockBean MailService mail;
+    @MockitoBean MailService mail;
     @Autowired MutableClock clock;
     @Autowired PortfolioService portfolioService;
     @Autowired RecurringOrderService recurringOrderService;
