@@ -76,6 +76,18 @@ public class Order {
     @Column(name = "settlement_amount", precision = 14, scale = 4)
     private BigDecimal settlementAmount;
 
+    // The other half of a take-profit / stop-loss pair. Both sell the same shares, which are reserved once
+    // for the two of them, so a pair is always both pending or both closed.
+    @Column(name = "linked_order_id")
+    private Long linkedOrderId;
+
+    // BUY only: the exits to place for these shares as soon as the buy fills. Either can be null.
+    @Column(name = "take_profit_price", precision = 14, scale = 4)
+    private BigDecimal takeProfitPrice;
+
+    @Column(name = "stop_loss_price", precision = 14, scale = 4)
+    private BigDecimal stopLossPrice;
+
     // The user's own note on the order, e.g. why they placed it.
     @Column(length = 500)
     private String note;
@@ -217,6 +229,27 @@ public class Order {
 
     public void setRejectionReason(String rejectionReason) {
         this.rejectionReason = rejectionReason;
+    }
+
+    public Long getLinkedOrderId() {
+        return linkedOrderId;
+    }
+
+    public void setLinkedOrderId(Long linkedOrderId) {
+        this.linkedOrderId = linkedOrderId;
+    }
+
+    public BigDecimal getTakeProfitPrice() {
+        return takeProfitPrice;
+    }
+
+    public BigDecimal getStopLossPrice() {
+        return stopLossPrice;
+    }
+
+    public void setExits(BigDecimal takeProfitPrice, BigDecimal stopLossPrice) {
+        this.takeProfitPrice = takeProfitPrice;
+        this.stopLossPrice = stopLossPrice;
     }
 
     public String getNote() {

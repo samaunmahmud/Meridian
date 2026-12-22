@@ -237,10 +237,12 @@ export function getOrders() {
 
 // settlementCurrency: which wallet the order pays from / is paid into (null = USD).
 // trailPercent: TRAILING_STOP only — the stop follows the highest price this many % below it.
-export function placeOrder(symbol, type, quantity, kind = "MARKET", limitPrice = null, stopPrice = null, settlementCurrency = null, trailPercent = null) {
+// exits: { takeProfitPrice, stopLossPrice }. On a buy they are placed once it fills; on a limit or stop-loss sell the
+// one it doesn't already have makes a pair, where whichever fills first cancels the other.
+export function placeOrder(symbol, type, quantity, kind = "MARKET", limitPrice = null, stopPrice = null, settlementCurrency = null, trailPercent = null, exits = {}) {
   return apiFetch("/orders", {
     method: "POST",
-    body: JSON.stringify({ symbol, type, kind, quantity, limitPrice, stopPrice, settlementCurrency, trailPercent }),
+    body: JSON.stringify({ symbol, type, kind, quantity, limitPrice, stopPrice, settlementCurrency, trailPercent, ...exits }),
   });
 }
 

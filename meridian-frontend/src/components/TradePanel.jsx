@@ -32,6 +32,26 @@ function SummaryRow({ term, value, strong = false }) {
   );
 }
 
+function ExitPrice({ id, label, value, onChange, suggestion, help }) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="text-[13px] text-muted block mb-1.5">{label}</label>
+      <input
+        id={id}
+        type="number"
+        min="0.01"
+        step="0.01"
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={suggestion ? suggestion.toFixed(2) : "0.00"}
+        aria-describedby={help}
+        className="w-full bg-panel-2 border border-control rounded-2xl px-4 py-3 text-sm font-mono outline-none focus:border-accent transition-colors"
+      />
+    </div>
+  );
+}
+
 // `bare` drops the card and heading, for use inside a sheet that has its own title.
 export default function TradePanel({ onOrderPlaced, prefill, refreshKey, bare = false }) {
   const uid = useId();
@@ -44,6 +64,9 @@ export default function TradePanel({ onOrderPlaced, prefill, refreshKey, bare = 
   const [limitPrice, setLimitPrice] = useState("");
   const [stopPrice, setStopPrice] = useState("");
   const [trailPercent, setTrailPercent] = useState("5");
+  const [withExits, setWithExits] = useState(false);
+  const [takeProfit, setTakeProfit] = useState("");
+  const [stopLoss, setStopLoss] = useState("");
   const [lastPrice, setLastPrice] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [wallets, setWallets] = useState([]);
@@ -105,6 +128,18 @@ export default function TradePanel({ onOrderPlaced, prefill, refreshKey, bare = 
     : kind === "STOP_LOSS" ? Number(stopPrice) || lastPrice
     : kind === "TRAILING_STOP" ? trailStart ?? lastPrice
     : lastPrice;
+  // A buy can carry both exits; a limit or stop-loss sell can add the one it isn't.
+  const asksTakeProfit = type === "BUY" || kind === "STOP_LOSS";
+  const asksStopLoss = type === "BUY" || kind === "LIMIT";
+  const canHaveExits = type === "BUY" || kind === "LIMIT" || kind === "STOP_LOSS";
+  const exits =
+    withExits && canHaveExits
+      ? {
+          ...(asksTakeProfit && Number(takeProfit) > 0 && { takeProfitPrice: Number(takeProfit) }),
+          ...(asksStopLoss && Number(stopLoss) > 0 && { stopLossPrice: Number(stopLoss) }),
+        }
+      : {};
+  const hasExits = Object.keys(exits).length > 0;
   const notional = referencePrice && quantity ? referencePrice * Number(quantity) : null;
   const estimatedFee = notional ? Math.max(notional * COMMISSION_RATE, MINIMUM_FEE) : null;
 
@@ -137,14 +172,17 @@ export default function TradePanel({ onOrderPlaced, prefill, refreshKey, bare = 
         kind === "LIMIT" ? Number(limitPrice) : null,
         kind === "STOP_LOSS" ? Number(stopPrice) : null,
         settleCurrency === "USD" ? null : settleCurrency,
-        kind === "TRAILING_STOP" ? Number(trailPercent) : null
+        kind === "TRAILING_STOP" ? Number(trailPercent) : null,
+        ...(hasExits ? [exits] : [])
       );
+      const exitWords = !hasExits ? "" : type === "SELL" ? `, with a linked ${kind === "LIMIT" ? "stop-loss" : "take-profit"}` : order.status === "PENDING" ? ", exits follow when it fills" : ", exits in place";
       if (order.status === "PENDING") {
         showToast(
           "success",
           `${order.kind === "MARKET" ? "Market order queued for the open" : `${KIND_WORDS[kind]} placed`}: ${type === "BUY" ? "buy" : "sell"} ${order.quantity} ${order.symbol}` +
             (order.kind === "TRAILING_STOP" ? ` (stop now $${order.stopPrice.toFixed(2)})` : "") +
-            (order.settlementCurrency ? ` (${order.type === "BUY" ? "from" : "into"} your ${order.settlementCurrency} wallet)` : "")
+            (order.settlementCurrency ? ` (${order.type === "BUY" ? "from" : "into"} your ${order.settlementCurrency} wallet)` : "") +
+            exitWords
         );
       } else {
         showToast(
@@ -152,8 +190,14 @@ export default function TradePanel({ onOrderPlaced, prefill, refreshKey, bare = 
           `${order.type === "BUY" ? "Bought" : "Sold"} ${order.quantity} ${order.symbol} @ $${order.price.toFixed(2)}` +
             (order.settlementCurrency
               ? ` (${order.type === "BUY" ? "paid" : "received"} ${formatMoney(order.settlementAmount, order.settlementCurrency)})`
-              : "")
+              : "") +
+            exitWords
         );
+      }
+      if (hasExits) {
+        setWithExits(false);
+        setTakeProfit("");
+        setStopLoss("");
       }
       onOrderPlaced();
     } catch (err) {
@@ -317,6 +361,31 @@ export default function TradePanel({ onOrderPlaced, prefill, refreshKey, bare = 
           </div>
         )}
 
+        {canHaveExits && (
+          <div className="rounded-2xl border border-line px-4 py-3">
+            <label className="flex items-center gap-3 text-sm font-medium cursor-pointer">
+              <input type="checkbox" checked={withExits} onChange={(e) => setWithExits(e.target.checked)} className="w-4 h-4 accent-primary" />
+              {type === "BUY" ? "Set a take-profit or stop-loss" : kind === "LIMIT" ? "Also sell if the price falls" : "Also sell if the price rises"}
+            </label>
+            {withExits && (
+              <>
+                <div className={`grid gap-3 mt-3 ${asksTakeProfit && asksStopLoss ? "grid-cols-2" : ""}`}>
+                  {asksTakeProfit && (
+                    <ExitPrice id={`${uid}-tp`} label="Take-profit at" value={takeProfit} onChange={setTakeProfit} suggestion={referencePrice && referencePrice * 1.1} help={`${uid}-exits-help`} />
+                  )}
+                  {asksStopLoss && (
+                    <ExitPrice id={`${uid}-sl`} label="Stop-loss at" value={stopLoss} onChange={setStopLoss} suggestion={referencePrice && referencePrice * 0.95} help={`${uid}-exits-help`} />
+                  )}
+                </div>
+                <p id={`${uid}-exits-help`} className="text-xs text-dim mt-2">
+                  {type === "BUY" ? "Placed as sell orders once you own the shares. Fill in one or both. " : ""}
+                  With both, whichever fills first cancels the other.
+                </p>
+              </>
+            )}
+          </div>
+        )}
+
         {marketClosed && (
           <div role="status" className="text-xs text-bone bg-panel-2 rounded-2xl px-3.5 py-3 flex gap-2">
             <span className="w-2 h-2 rounded-full shrink-0 mt-1" style={{ background: "var(--c-s2)" }} aria-hidden="true" />
@@ -357,7 +426,7 @@ export default function TradePanel({ onOrderPlaced, prefill, refreshKey, bare = 
 
         <button
           type="submit"
-          disabled={submitting || !symbol}
+          disabled={submitting || !symbol || (withExits && canHaveExits && !hasExits)}
           className={`w-full h-12 rounded-full text-[15px] font-semibold disabled:opacity-50 transition-all active:scale-[0.98] ${
             type === "BUY" ? "bg-primary text-on-primary hover:brightness-110" : "bg-loss text-on-loss hover:brightness-110"
           }`}

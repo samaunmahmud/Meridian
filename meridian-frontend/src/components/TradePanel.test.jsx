@@ -183,3 +183,37 @@ describe("TradePanel: the amount and what it adds up to", () => {
     expect(within(summary).getByText("Est. you get").nextElementSibling).toHaveTextContent("$239.00");
   });
 });
+
+describe("TradePanel: take-profit and stop-loss", () => {
+  const filled = { status: "FILLED", type: "BUY", kind: "MARKET", symbol: "NVDA", quantity: 1, price: 120 };
+
+  it("sends both exits with a buy, and starts clean afterwards", async () => {
+    placeOrder.mockResolvedValue(filled);
+    await renderPanel();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Set a take-profit or stop-loss" }));
+    expect(screen.getByRole("button", { name: "Buy NVDA" })).toBeDisabled(); // ticked, but no price yet
+    await userEvent.type(screen.getByLabelText("Take-profit at"), "140");
+    await userEvent.type(screen.getByLabelText("Stop-loss at"), "110");
+    await userEvent.click(screen.getByRole("button", { name: "Buy NVDA" }));
+
+    expect(placeOrder).toHaveBeenCalledWith("NVDA", "BUY", 1, "MARKET", null, null, null, null, { takeProfitPrice: 140, stopLossPrice: 110 });
+    expect(showToast).toHaveBeenCalledWith("success", "Bought 1 NVDA @ $120.00, exits in place");
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+  });
+
+  it("asks a sell only for the half it doesn't have", async () => {
+    placeOrder.mockResolvedValue({ ...filled, status: "PENDING", type: "SELL", kind: "LIMIT" });
+    await renderPanel();
+    await userEvent.click(screen.getByRole("button", { name: "Sell" }));
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument(); // a market sell is over at once
+    await userEvent.click(screen.getByRole("button", { name: "Limit" }));
+    await userEvent.type(screen.getByLabelText("Limit price"), "140");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Also sell if the price falls" }));
+    expect(screen.queryByLabelText("Take-profit at")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Stop-loss at"), "110");
+    await userEvent.click(screen.getByRole("button", { name: "Sell NVDA" }));
+
+    expect(placeOrder).toHaveBeenCalledWith("NVDA", "SELL", 1, "LIMIT", 140, null, null, null, { stopLossPrice: 110 });
+    expect(showToast).toHaveBeenCalledWith("success", "Limit order placed: sell 1 NVDA, with a linked stop-loss");
+  });
+});

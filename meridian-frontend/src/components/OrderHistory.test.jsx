@@ -27,6 +27,16 @@ describe("OrderHistory", () => {
     expect(nvda).toHaveTextContent("Buy NVDA");
   });
 
+  it("says what a pending order is linked to", async () => {
+    getOrders.mockResolvedValue([
+      { ...orders[1], linkedOrderId: 9 },
+      { id: 5, type: "BUY", symbol: "MSFT", status: "PENDING", kind: "LIMIT", quantity: 1, limitPrice: 400, takeProfitPrice: 450, stopLossPrice: 380, createdAt: today.toISOString() },
+    ]);
+    render(<OrderHistory refreshKey={0} />);
+    expect(await screen.findByText("Linked: cancelled with its stop-loss")).toBeInTheDocument();
+    expect(screen.getByText("Then take-profit 450.00, stop-loss 380.00")).toBeInTheDocument();
+  });
+
   it("shows the money each order moved, its status, fee, note and realized P/L", async () => {
     render(<OrderHistory refreshKey={0} />);
 

@@ -42,6 +42,13 @@ function dayLabel(date, now = new Date()) {
   return date.toLocaleDateString([], { day: "numeric", month: "short", ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }) });
 }
 
+// What a pending order is tied to: the other half of its pair, or the exits it will place.
+function exitNote(o) {
+  if (o.linkedOrderId) return `Linked: cancelled with its ${o.kind === "LIMIT" ? "stop-loss" : "take-profit"}`;
+  const exits = [o.takeProfitPrice && `take-profit ${formatNumber(o.takeProfitPrice)}`, o.stopLossPrice && `stop-loss ${formatNumber(o.stopLossPrice)}`].filter(Boolean);
+  return exits.length ? `Then ${exits.join(", ")}` : null;
+}
+
 function groupByDay(orders) {
   const groups = [];
   for (const o of [...orders].sort((a, b) => when(b) - when(a))) {
@@ -106,6 +113,7 @@ function OrderRow({ order: o, actions }) {
           </span>
           {o.feeAmount != null && <> &middot; <span className="whitespace-nowrap">fee {o.feeAmount.toFixed(2)}</span></>}
         </div>
+        {o.status === "PENDING" && exitNote(o) && <div className="text-[13px] text-dim">{exitNote(o)}</div>}
         {o.note && (
           <div className="text-[13px] text-dim truncate" title={o.note}>
             {o.note}
