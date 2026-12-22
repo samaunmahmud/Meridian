@@ -25,6 +25,9 @@ public record OrderResponse(
         SupportedCurrency settlementCurrency,   // wallet used, or null for USD
         BigDecimal settlementAmount,            // amount paid / received in that currency
         BigDecimal trailPercent,                // TRAILING_STOP only; stopPrice is its current stop
-        String note                             // the user's own note, or null
+        String note,                            // the user's own note, or null
+        Long linkedOrderId,                     // the other half of a take-profit / stop-loss pair, or null
+        BigDecimal takeProfitPrice,             // a buy's exits, placed when it fills; null = none
+        BigDecimal stopLossPrice
 ) {
 }

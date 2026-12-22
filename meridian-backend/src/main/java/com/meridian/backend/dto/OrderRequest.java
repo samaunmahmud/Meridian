@@ -17,16 +17,26 @@ public record OrderRequest(
         // A limit buy reserves the money in this wallet until it fills or is cancelled.
         SupportedCurrency settlementCurrency,
         // TRAILING_STOP only: the stop follows the highest price this many percent below it.
-        BigDecimal trailPercent
+        BigDecimal trailPercent,
+        // Exits. On a buy: sell the shares at either price once they are bought. On a LIMIT sell (its limit is the
+        // take-profit) a stopLossPrice, or on a STOP_LOSS sell a takeProfitPrice, adds the other half of the pair:
+        // whichever fills first cancels the other. Null = none.
+        BigDecimal takeProfitPrice,
+        BigDecimal stopLossPrice
 ) {
     // Convenience for the common USD case.
     public OrderRequest(String symbol, OrderType type, OrderKind kind, BigDecimal quantity,
                         BigDecimal limitPrice, BigDecimal stopPrice) {
-        this(symbol, type, kind, quantity, limitPrice, stopPrice, null, null);
+        this(symbol, type, kind, quantity, limitPrice, stopPrice, null, null, null, null);
     }
 
     public OrderRequest(String symbol, OrderType type, OrderKind kind, BigDecimal quantity,
                         BigDecimal limitPrice, BigDecimal stopPrice, SupportedCurrency settlementCurrency) {
-        this(symbol, type, kind, quantity, limitPrice, stopPrice, settlementCurrency, null);
+        this(symbol, type, kind, quantity, limitPrice, stopPrice, settlementCurrency, null, null, null);
+    }
+
+    public OrderRequest(String symbol, OrderType type, OrderKind kind, BigDecimal quantity, BigDecimal limitPrice,
+                        BigDecimal stopPrice, SupportedCurrency settlementCurrency, BigDecimal trailPercent) {
+        this(symbol, type, kind, quantity, limitPrice, stopPrice, settlementCurrency, trailPercent, null, null);
     }
 }

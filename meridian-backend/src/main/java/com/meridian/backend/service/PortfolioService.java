@@ -161,16 +161,114 @@ public class PortfolioService {
         BigDecimal quantity = request.quantity();
 
         SupportedCurrency settlement = request.settlementCurrency() == null ? SupportedCurrency.USD : request.settlementCurrency();
+        Exits exits = new Exits(request.takeProfitPrice(), request.stopLossPrice());
+        if (exits.any() && request.type() == OrderType.SELL) {
+            return placeSellPair(portfolio, ticker, kind, quantity, request.limitPrice(), request.stopPrice(), exits, settlement);
+        }
+        if (exits.any()) {
+            exits.requireAround(kind == OrderKind.LIMIT ? request.limitPrice() : getCurrentPrice(ticker));
+        }
 
         return switch (kind) {
             // While a stock market is closed a market order is queued and fills at the open.
             case MARKET -> marketCalendar.isOpen(ticker.getAssetType())
-                    ? placeMarketOrder(portfolio, ticker, request.type(), quantity, settlement)
-                    : placePendingOrder(portfolio, ticker, request.type(), OrderKind.MARKET, quantity, null, null, null, settlement);
-            case LIMIT -> placePendingOrder(portfolio, ticker, request.type(), OrderKind.LIMIT, quantity, request.limitPrice(), null, null, settlement);
-            case STOP_LOSS -> placePendingOrder(portfolio, ticker, request.type(), OrderKind.STOP_LOSS, quantity, null, request.stopPrice(), null, settlement);
+                    ? placeMarketOrder(portfolio, ticker, request.type(), quantity, settlement, exits)
+                    : placePendingOrder(portfolio, ticker, request.type(), OrderKind.MARKET, quantity, null, null, null, settlement, exits);
+            case LIMIT -> placePendingOrder(portfolio, ticker, request.type(), OrderKind.LIMIT, quantity, request.limitPrice(), null, null, settlement, exits);
+            case STOP_LOSS -> placePendingOrder(portfolio, ticker, request.type(), OrderKind.STOP_LOSS, quantity, null, request.stopPrice(), null, settlement, Exits.NONE);
             case TRAILING_STOP -> placeTrailingStop(portfolio, ticker, request.type(), quantity, request.trailPercent(), settlement);
         };
+    }
+
+    // Where to get out of a position: sell at takeProfit or better, or once the price falls to stopLoss.
+    private record Exits(BigDecimal takeProfit, BigDecimal stopLoss) {
+        static final Exits NONE = new Exits(null, null);
+
+        boolean any() {
+            return takeProfit != null || stopLoss != null;
+        }
+
+        /** Refuses exits that would trigger straight away at {@code price}. */
+        void requireAround(BigDecimal price) {
+            if (takeProfit != null && takeProfit.signum() <= 0 || stopLoss != null && stopLoss.signum() <= 0) {
+                throw new InvalidRequestException("Take-profit and stop-loss prices must be greater than zero");
+            }
+            if (price == null) return; // the order's own check reports the missing price
+            if (takeProfit != null && takeProfit.compareTo(price) <= 0) {
+                throw new InvalidRequestException("The take-profit must be above " + plain(price));
+            }
+            if (stopLoss != null && stopLoss.compareTo(price) >= 0) {
+                throw new InvalidRequestException("The stop-loss must be below " + plain(price));
+            }
+        }
+
+        private static String plain(BigDecimal price) {
+            return price.setScale(Math.max(2, price.stripTrailingZeros().scale()), RoundingMode.HALF_UP).toPlainString();
+        }
+    }
+
+    // A take-profit and a stop-loss on shares already owned. The response is the half that was asked for by `kind`.
+    private OrderResponse placeSellPair(Portfolio portfolio, Ticker ticker, OrderKind kind, BigDecimal quantity,
+                                        BigDecimal limitPrice, BigDecimal stopPrice, Exits exits, SupportedCurrency settlement) {
+        boolean limitWithStop = kind == OrderKind.LIMIT && exits.takeProfit() == null;
+        boolean stopWithLimit = kind == OrderKind.STOP_LOSS && exits.stopLoss() == null;
+        if (!limitWithStop && !stopWithLimit) {
+            throw new InvalidRequestException(
+                    "To sell with both, send a limit order with a stop-loss price or a stop-loss order with a take-profit price");
+        }
+        Exits both = limitWithStop ? new Exits(limitPrice, exits.stopLoss()) : new Exits(exits.takeProfit(), stopPrice);
+        ExitPair pair = openPair(portfolio, ticker, quantity, both, settlement);
+        return toResponse(limitWithStop ? pair.takeProfit() : pair.stopLoss(), null);
+    }
+
+    private record ExitPair(Order takeProfit, Order stopLoss) {
+    }
+
+    // Two sell orders on the same shares, reserved once between them (see Order.linkedOrderId).
+    private ExitPair openPair(Portfolio portfolio, Ticker ticker, BigDecimal quantity, Exits exits, SupportedCurrency settlement) {
+        if (exits.takeProfit() == null || exits.takeProfit().signum() <= 0 || exits.stopLoss() == null || exits.stopLoss().signum() <= 0) {
+            throw new InvalidRequestException("Take-profit and stop-loss prices must be greater than zero");
+        }
+        if (exits.takeProfit().compareTo(exits.stopLoss()) <= 0) {
+            throw new InvalidRequestException("The take-profit must be above the stop-loss");
+        }
+        reserveShares(portfolio, ticker, quantity, settlement);
+        Instant now = Instant.now();
+        Order takeProfit = new Order(portfolio, ticker, OrderType.SELL, OrderKind.LIMIT, quantity, exits.takeProfit(), null, now);
+        Order stopLoss = new Order(portfolio, ticker, OrderType.SELL, OrderKind.STOP_LOSS, quantity, null, exits.stopLoss(), now);
+        if (settlement != SupportedCurrency.USD) {
+            takeProfit.setSettlementCurrency(settlement);
+            stopLoss.setSettlementCurrency(settlement);
+        }
+        takeProfit = orderRepository.save(takeProfit);
+        stopLoss = orderRepository.save(stopLoss);
+        takeProfit.setLinkedOrderId(stopLoss.getId());
+        stopLoss.setLinkedOrderId(takeProfit.getId());
+        return new ExitPair(orderRepository.save(takeProfit), orderRepository.save(stopLoss));
+    }
+
+    // Puts a filled buy's exits in place, in the same transaction, so the shares are never held without them.
+    private void placeExits(Portfolio portfolio, Ticker ticker, BigDecimal quantity, Exits exits, SupportedCurrency settlement) {
+        if (exits.takeProfit() != null && exits.stopLoss() != null) {
+            openPair(portfolio, ticker, quantity, exits, settlement);
+        } else if (exits.takeProfit() != null) {
+            placePendingOrder(portfolio, ticker, OrderType.SELL, OrderKind.LIMIT, quantity, exits.takeProfit(), null, null, settlement, Exits.NONE);
+        } else if (exits.stopLoss() != null) {
+            placePendingOrder(portfolio, ticker, OrderType.SELL, OrderKind.STOP_LOSS, quantity, null, exits.stopLoss(), null, settlement, Exits.NONE);
+        }
+    }
+
+    // Closes the other half of a pair. The shares were reserved once for both, and whoever closes the first half
+    // has already released them, so there is nothing to release here.
+    private void cancelLinked(Order order) {
+        if (order.getLinkedOrderId() == null) return;
+        orderRepository.findById(order.getLinkedOrderId())
+                .filter(other -> other.getStatus() == OrderStatus.PENDING)
+                .ifPresent(other -> {
+                    other.setStatus(OrderStatus.CANCELLED);
+                    other.setCancelledAt(Instant.now());
+                    orderRepository.save(other);
+                });
     }
 
     // The order is saved first (so BUY/SELL/FEE transactions can reference
@@ -178,7 +276,7 @@ public class PortfolioService {
     // (e.g. insufficient funds), the whole transaction rolls back and no
     // order row survives.
     private OrderResponse placeMarketOrder(Portfolio portfolio, Ticker ticker, OrderType type, BigDecimal quantity,
-                                            SupportedCurrency settlement) {
+                                            SupportedCurrency settlement, Exits exits) {
         BigDecimal currentPrice = getTradablePrice(ticker);
         Instant executedAt = Instant.now();
         Order order = new Order(portfolio, ticker, type, quantity, currentPrice, executedAt);
@@ -193,7 +291,9 @@ public class PortfolioService {
             order.setSettlementCurrency(settlement);
             order.setSettlementAmount(execution.settlementAmount());
         }
+        order.setExits(exits.takeProfit(), exits.stopLoss());
         order = orderRepository.save(order);
+        placeExits(portfolio, ticker, quantity, exits, settlement);
 
         return toResponse(order, execution.realizedPnL());
     }
@@ -210,7 +310,7 @@ public class PortfolioService {
     // rejected (see checkPendingOrders) rather than overdrawing the wallet.
     private OrderResponse placePendingOrder(Portfolio portfolio, Ticker ticker, OrderType type, OrderKind kind,
                                              BigDecimal quantity, BigDecimal limitPrice, BigDecimal stopPrice,
-                                             BigDecimal trailPercent, SupportedCurrency settlement) {
+                                             BigDecimal trailPercent, SupportedCurrency settlement, Exits exits) {
         if (kind == OrderKind.LIMIT) {
             if (limitPrice == null || limitPrice.compareTo(BigDecimal.ZERO) <= 0) {
                 throw new InvalidRequestException("A limit order requires a positive limit price");
@@ -254,32 +354,37 @@ public class PortfolioService {
                 walletService.reserve(portfolio, settlement, reservedAmount);
             }
         } else {
-            // Nothing to reserve in cash, but fail now (not at fill time) if
-            // the wallet's exchange rate isn't known.
-            if (settlement != SupportedCurrency.USD) {
-                usdPerUnit(settlement);
-            }
-            Holding holding = holdingRepository.findByPortfolioIdAndTickerId(portfolio.getId(), ticker.getId())
-                    .orElseThrow(() -> new InsufficientSharesException(
-                            "You don't own any shares of " + ticker.getSymbol()));
-            if (holding.getAvailableQuantity().compareTo(quantity) < 0) {
-                throw new InsufficientSharesException(
-                        "Insufficient shares: trying to sell " + quantity + " but only "
-                                + holding.getAvailableQuantity() + " available (rest reserved by other open orders)");
-            }
-            holding.setReservedQuantity(holding.getReservedQuantity().add(quantity));
-            holdingRepository.save(holding);
+            reserveShares(portfolio, ticker, quantity, settlement);
         }
 
         Order order = new Order(portfolio, ticker, type, kind, quantity, limitPrice, stopPrice, Instant.now());
         order.setReservedAmount(reservedAmount); // in the settlement currency
         order.setTrailPercent(trailPercent);
+        order.setExits(exits.takeProfit(), exits.stopLoss());
         if (settlement != SupportedCurrency.USD) {
             order.setSettlementCurrency(settlement);
         }
         order = orderRepository.save(order);
 
         return toResponse(order, null);
+    }
+
+    private void reserveShares(Portfolio portfolio, Ticker ticker, BigDecimal quantity, SupportedCurrency settlement) {
+        // Nothing to reserve in cash, but fail now (not at fill time) if
+        // the wallet's exchange rate isn't known.
+        if (settlement != SupportedCurrency.USD) {
+            usdPerUnit(settlement);
+        }
+        Holding holding = holdingRepository.findByPortfolioIdAndTickerId(portfolio.getId(), ticker.getId())
+                .orElseThrow(() -> new InsufficientSharesException(
+                        "You don't own any shares of " + ticker.getSymbol()));
+        if (holding.getAvailableQuantity().compareTo(quantity) < 0) {
+            throw new InsufficientSharesException(
+                    "Insufficient shares: trying to sell " + quantity + " but only "
+                            + holding.getAvailableQuantity() + " available (rest reserved by other open orders)");
+        }
+        holding.setReservedQuantity(holding.getReservedQuantity().add(quantity));
+        holdingRepository.save(holding);
     }
 
     // A trailing stop starts with its stop trailPercent below the current price;
@@ -296,7 +401,7 @@ public class PortfolioService {
         }
         BigDecimal percent = trailPercent.setScale(3, RoundingMode.HALF_UP);
         BigDecimal stop = trailingStopFor(getTradablePrice(ticker), percent);
-        return placePendingOrder(portfolio, ticker, type, OrderKind.TRAILING_STOP, quantity, null, stop, percent, settlement);
+        return placePendingOrder(portfolio, ticker, type, OrderKind.TRAILING_STOP, quantity, null, stop, percent, settlement, Exits.NONE);
     }
 
     private static BigDecimal trailingStopFor(BigDecimal price, BigDecimal trailPercent) {
@@ -318,6 +423,7 @@ public class PortfolioService {
         order.setStatus(OrderStatus.CANCELLED);
         order.setCancelledAt(Instant.now());
         orderRepository.save(order);
+        cancelLinked(order); // to keep one half, place it again on its own
     }
 
     // Changes a pending order's quantity and price by cancelling it and placing
@@ -348,11 +454,25 @@ public class PortfolioService {
 
         Ticker ticker = old.getTicker();
         SupportedCurrency settlement = settlementOf(old);
+        if (old.getLinkedOrderId() != null) {
+            // Both halves are replaced: the other one keeps its price and follows the new quantity.
+            Order other = orderRepository.findById(old.getLinkedOrderId()).orElseThrow();
+            cancelLinked(old);
+            boolean takeProfit = old.getKind() == OrderKind.LIMIT;
+            ExitPair pair = openPair(portfolio, ticker, request.quantity(), takeProfit
+                    ? new Exits(request.limitPrice(), other.getStopPrice())
+                    : new Exits(other.getLimitPrice(), request.stopPrice()), settlement);
+            return toResponse(takeProfit ? pair.takeProfit() : pair.stopLoss(), null);
+        }
+        Exits exits = new Exits(old.getTakeProfitPrice(), old.getStopLossPrice());
+        if (exits.any()) {
+            exits.requireAround(request.limitPrice());
+        }
         return switch (old.getKind()) {
             case LIMIT -> placePendingOrder(portfolio, ticker, old.getType(), OrderKind.LIMIT, request.quantity(),
-                    request.limitPrice(), null, null, settlement);
+                    request.limitPrice(), null, null, settlement, exits);
             case STOP_LOSS -> placePendingOrder(portfolio, ticker, old.getType(), OrderKind.STOP_LOSS, request.quantity(),
-                    null, request.stopPrice(), null, settlement);
+                    null, request.stopPrice(), null, settlement, Exits.NONE);
             case TRAILING_STOP -> placeTrailingStop(portfolio, ticker, old.getType(), request.quantity(),
                     request.trailPercent(), settlement);
             case MARKET -> throw new IllegalStateException("unreachable");
@@ -468,6 +588,7 @@ public class PortfolioService {
                 order.setStatus(OrderStatus.REJECTED);
                 order.setRejectionReason(shortReason);
                 orderRepository.save(order);
+                cancelLinked(order);
                 return new UserNotice(order.getPortfolio().getUser().getId(), new OrderRejectedMessage(
                         "ORDER_REJECTED", order.getId(), order.getTicker().getSymbol(),
                         order.getType(), order.getQuantity(), shortReason),
@@ -522,12 +643,16 @@ public class PortfolioService {
             case TRAILING_STOP -> "trailing stop order";
         };
         String price = order.getPrice().setScale(2, RoundingMode.HALF_UP).toPlainString();
+        String next = order.getLinkedOrderId() != null
+                ? "The " + (order.getKind() == OrderKind.LIMIT ? "stop-loss" : "take-profit") + " linked to it was cancelled.\n\n"
+                : order.getTakeProfitPrice() != null || order.getStopLossPrice() != null
+                ? "The exits you set for these shares are now in place.\n\n" : "";
         return new UserNotice(order.getPortfolio().getUser().getId(), new OrderFilledMessage(
                 "ORDER_FILLED", order.getId(), order.getTicker().getSymbol(),
                 order.getType(), order.getQuantity(), order.getPrice(), order.getExecutedAt()),
                 confirmedEmailOf(order),
                 "Order filled: " + describeOrder(order) + " @ $" + price,
-                "Your " + kindWords + " to " + describeOrder(order) + " was filled at $" + price + ".\n\n"
+                "Your " + kindWords + " to " + describeOrder(order) + " was filled at $" + price + ".\n\n" + next
                         + "See it in Meridian: " + publicUrl);
     }
 
@@ -551,6 +676,8 @@ public class PortfolioService {
         order.setExecutedAt(Instant.now());
         order.setStatus(OrderStatus.FILLED);
         orderRepository.save(order);
+        cancelLinked(order);
+        placeExits(portfolio, ticker, order.getQuantity(), new Exits(order.getTakeProfitPrice(), order.getStopLossPrice()), settlement);
 
         log.info("Filled pending {} {} order {} for {} at {}", order.getKind(), order.getType(), order.getId(), ticker.getSymbol(), fillPrice);
     }
@@ -785,7 +912,8 @@ public class PortfolioService {
                 order.getId(), order.getTicker().getSymbol(), order.getType(), order.getKind(), order.getStatus(),
                 order.getQuantity(), order.getLimitPrice(), order.getStopPrice(), order.getPrice(), order.getFeeAmount(),
                 order.getCreatedAt(), order.getExecutedAt(), realizedPnL, order.getRejectionReason(),
-                order.getSettlementCurrency(), order.getSettlementAmount(), order.getTrailPercent(), order.getNote()
+                order.getSettlementCurrency(), order.getSettlementAmount(), order.getTrailPercent(), order.getNote(),
+                order.getLinkedOrderId(), order.getTakeProfitPrice(), order.getStopLossPrice()
         );
     }
 

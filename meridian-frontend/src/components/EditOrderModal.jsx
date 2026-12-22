@@ -60,6 +60,9 @@ export default function EditOrderModal({ order, onClose, onReplaced }) {
         {order.kind === "TRAILING_STOP" && (
           <p className="text-xs text-dim">The stop restarts from the current price with the new trail.</p>
         )}
+        {order.linkedOrderId && (
+          <p className="text-xs text-dim">The {order.kind === "LIMIT" ? "stop-loss" : "take-profit"} linked to it keeps its price and follows the new quantity.</p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-loss">
             {error}

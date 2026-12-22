@@ -96,7 +96,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 | | |
 |---|---|
 | 📈 **Stocks and crypto** | Search any ticker, add it to your watchlist, and see live prices, today's change and a sparkline for each. |
-| 🧾 **Real order types** | Market, limit, stop-loss and trailing stop (the stop follows the price up by a set percentage). Pending orders can be edited or cancelled, and each order can carry a note. Order history reads like a bank statement, grouped by Today, Yesterday and date. |
+| 🧾 **Real order types** | Market, limit, stop-loss and trailing stop (the stop follows the price up by a set percentage). Set a take-profit and a stop-loss together: whichever fills first cancels the other, and a buy can carry both. Pending orders can be edited or cancelled, and each order can carry a note. Order history reads like a bank statement, grouped by Today, Yesterday and date. |
 | 🔁 **Recurring buys** | Buy a fixed amount daily, weekly or monthly. A buy that falls due while the market is closed waits for the open. |
 | 🕰️ **Exchange hours** | 09:30–16:00 New York time, early closes and holidays worked out by rule for any year. A market order placed while the market is closed is queued and fills at the open. Crypto never closes. |
 | 💱 **Three currencies** | USD, EUR and GBP wallets. Pay for any order from any wallet; a pending limit buy reserves its money and commission. |
@@ -427,7 +427,7 @@ meridian-backend/src/main/java/com/meridian/backend/
 ├── websocket/    live price and event push
 ├── mail/         SMTP or log-only email
 └── model/, repository/, dto/, exception/, config/
-meridian-backend/src/main/resources/db/migration/   Flyway schema, V1–V13
+meridian-backend/src/main/resources/db/migration/   Flyway schema, V1–V14
 
 meridian-frontend/src/
 ├── components/   Home, StockPage, Portfolio, trade sheet, pickers, charts, modals, command palette
@@ -449,6 +449,7 @@ docker-compose.yml   the full stack (MySQL, backend, nginx)
 | **One `MarketDataProvider` interface** | Alpha Vantage and Finnhub are swappable with one setting, and a daily request budget keeps the free plans from running out by mid-morning. |
 | **Exchange calendar worked out by rule** | Holidays and early closes are calculated for any year, so nothing needs updating each January. |
 | **Time-weighted return for "you vs the market"** | A simple percentage would count a deposit as a gain. Chaining snapshot growth between cash flows measures only what the investments did. |
+| **A linked pair reserves its shares once** | Reserving them for each half would need twice the shares; reserving for neither would let the same shares be sold elsewhere. So a pair holds one reservation, and both halves always close in the same transaction, under the portfolio lock. |
 | **Risk figures wait for 20 days of returns** | A yearly volatility or Sharpe ratio from a handful of days is mostly luck, so until then the app says how many days it has instead of showing a number. Only consecutive trading days count: weekends would water the volatility down, and a gap while the server was off is not one day's move. |
 | **Thin old history instead of deleting it** | Charts keep their shape for any range while the two biggest tables stay small. |
 
@@ -471,6 +472,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 
 ### Added since v1.0.0
 
+- **Linked exits (December 2026):** a take-profit and a stop-loss on the same shares, on their own or attached to a buy.
 - **Risk report (December 2026):** volatility, drawdown, Sharpe, Sortino, beta and checks on how the money is spread.
 
 ### What v1.0.0 contains
