@@ -16,6 +16,7 @@ import com.meridian.backend.dto.TransactionResponse;
 import com.meridian.backend.dto.WithdrawRequest;
 import com.meridian.backend.model.User;
 import com.meridian.backend.service.BenchmarkService;
+import com.meridian.backend.service.IdempotencyService;
 import com.meridian.backend.service.PerformanceService;
 import com.meridian.backend.service.PortfolioService;
 import com.meridian.backend.service.RebalanceService;
@@ -34,15 +35,17 @@ public class PortfolioController {
     private final BenchmarkService benchmarkService;
     private final RebalanceService rebalanceService;
     private final RiskService riskService;
+    private final IdempotencyService idempotency;
 
     public PortfolioController(PortfolioService portfolioService, PerformanceService performanceService,
                                BenchmarkService benchmarkService, RebalanceService rebalanceService,
-                               RiskService riskService) {
+                               RiskService riskService, IdempotencyService idempotency) {
         this.portfolioService = portfolioService;
         this.performanceService = performanceService;
         this.benchmarkService = benchmarkService;
         this.rebalanceService = rebalanceService;
         this.riskService = riskService;
+        this.idempotency = idempotency;
     }
 
     @GetMapping("/portfolio")
@@ -88,13 +91,17 @@ public class PortfolioController {
     }
 
     @PostMapping("/portfolio/deposit")
-    public TransactionResponse deposit(@RequestBody DepositRequest request, @AuthenticationPrincipal User user) {
-        return portfolioService.deposit(request.amount(), user);
+    public TransactionResponse deposit(@RequestBody DepositRequest request, @AuthenticationPrincipal User user,
+                                       @RequestHeader(name = "Idempotency-Key", required = false) String key) {
+        return idempotency.once(user, key, "portfolio deposit", request, TransactionResponse.class,
+                () -> portfolioService.deposit(request.amount(), user));
     }
 
     @PostMapping("/portfolio/withdraw")
-    public TransactionResponse withdraw(@RequestBody WithdrawRequest request, @AuthenticationPrincipal User user) {
-        return portfolioService.withdraw(request.amount(), user);
+    public TransactionResponse withdraw(@RequestBody WithdrawRequest request, @AuthenticationPrincipal User user,
+                                       @RequestHeader(name = "Idempotency-Key", required = false) String key) {
+        return idempotency.once(user, key, "portfolio withdraw", request, TransactionResponse.class,
+                () -> portfolioService.withdraw(request.amount(), user));
     }
 
     @GetMapping("/portfolio/transactions")
@@ -103,8 +110,10 @@ public class PortfolioController {
     }
 
     @PostMapping("/orders")
-    public OrderResponse placeOrder(@RequestBody OrderRequest request, @AuthenticationPrincipal User user) {
-        return portfolioService.placeOrder(request, user);
+    public OrderResponse placeOrder(@RequestBody OrderRequest request, @AuthenticationPrincipal User user,
+                                    @RequestHeader(name = "Idempotency-Key", required = false) String key) {
+        return idempotency.once(user, key, "place order", request, OrderResponse.class,
+                () -> portfolioService.placeOrder(request, user));
     }
 
     @GetMapping("/orders")
@@ -120,8 +129,10 @@ public class PortfolioController {
     // Replaces a pending order with one on the new terms; the response is the new order.
     @PutMapping("/orders/{id}")
     public OrderResponse replaceOrder(@PathVariable Long id, @RequestBody ReplaceOrderRequest request,
-                                      @AuthenticationPrincipal User user) {
-        return portfolioService.replaceOrder(id, request, user);
+                                      @AuthenticationPrincipal User user,
+                                      @RequestHeader(name = "Idempotency-Key", required = false) String key) {
+        return idempotency.once(user, key, "replace order " + id, request, OrderResponse.class,
+                () -> portfolioService.replaceOrder(id, request, user));
     }
 
     @PutMapping("/orders/{id}/note")

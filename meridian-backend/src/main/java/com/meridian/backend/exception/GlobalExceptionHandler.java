@@ -32,7 +32,8 @@ public class GlobalExceptionHandler {
             RecurringOrderNotFoundException.class,
             MarketDataUnavailableException.class,
             MarketDataUnreachableException.class,
-            StalePriceException.class
+            StalePriceException.class,
+            IdempotencyKeyReusedException.class
     })
     public ResponseEntity<Map<String, String>> handleKnownException(RuntimeException ex) {
         // Reads the @ResponseStatus annotation already on each exception class,

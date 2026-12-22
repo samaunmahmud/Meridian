@@ -1,5 +1,6 @@
 import { API_BASE as BASE_URL } from "./config";
 import { inDemo, setDemo } from "./demoMode";
+import { sendOnce } from "./sendOnce";
 
 // Sessions live in an HttpOnly cookie that the server sets on login. Page
 // scripts can't read it (so an XSS bug can't steal it), and this file never
@@ -11,6 +12,8 @@ try {
 } catch {
   // storage unavailable (private mode etc.) — nothing to clean up
 }
+
+const UNREACHABLE = "Cannot reach Meridian. Check your connection and try again.";
 
 // Errors carry the HTTP status as `status`; 0 means the server could not be reached at all.
 function apiError(message, status) {
@@ -40,7 +43,7 @@ async function apiFetch(path, options = {}) {
       },
     });
   } catch {
-    throw apiError("Cannot reach Meridian. Check your connection and try again.", 0);
+    throw apiError(UNREACHABLE, 0);
   }
 
   // A 401 on a normal call means the session ended. On the auth calls it just
@@ -52,11 +55,26 @@ async function apiFetch(path, options = {}) {
 
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw apiError(body?.message || "Request failed", res.status);
+    const err = apiError(body?.message || "Request failed", res.status);
+    // Meridian explained itself, so this isn't a proxy answering for a server that is down.
+    err.explained = Boolean(body?.message);
+    throw err;
   }
 
-  const text = await res.text();
+  let text;
+  try {
+    text = await res.text();
+  } catch {
+    throw apiError(UNREACHABLE, 0); // the connection dropped half-way through the answer
+  }
   return text ? JSON.parse(text) : null;
+}
+
+/** For requests that move money: if the answer is lost, it is asked for again without doing the work twice. */
+function moveMoney(path, method, request) {
+  const body = JSON.stringify(request);
+  if (inDemo()) return apiFetch(path, { method, body });
+  return sendOnce(`${method} ${path} ${body}`, (key) => apiFetch(path, { method, body, headers: { "Idempotency-Key": key } }));
 }
 
 /** Who is signed in? Rejects if nobody is. Used once on page load. */
@@ -253,15 +271,12 @@ export function getOrders() {
 // exits: { takeProfitPrice, stopLossPrice }. On a buy they are placed once it fills; on a limit or stop-loss sell the
 // one it doesn't already have makes a pair, where whichever fills first cancels the other.
 export function placeOrder(symbol, type, quantity, kind = "MARKET", limitPrice = null, stopPrice = null, settlementCurrency = null, trailPercent = null, exits = {}) {
-  return apiFetch("/orders", {
-    method: "POST",
-    body: JSON.stringify({ symbol, type, kind, quantity, limitPrice, stopPrice, settlementCurrency, trailPercent, ...exits }),
-  });
+  return moveMoney("/orders", "POST", { symbol, type, kind, quantity, limitPrice, stopPrice, settlementCurrency, trailPercent, ...exits });
 }
 
 /** Replaces a pending order with new terms ({ quantity, limitPrice, stopPrice, trailPercent }); returns the new order. */
 export function replaceOrder(id, terms) {
-  return apiFetch(`/orders/${id}`, { method: "PUT", body: JSON.stringify(terms) });
+  return moveMoney(`/orders/${id}`, "PUT", terms);
 }
 
 /** Sets the user's note on an order; an empty note removes it. Returns the order. */
@@ -282,18 +297,15 @@ export function getWallets() {
 }
 
 export function convertCurrency(fromCurrency, toCurrency, amount) {
-  return apiFetch("/wallets/convert", {
-    method: "POST",
-    body: JSON.stringify({ fromCurrency, toCurrency, amount }),
-  });
+  return moveMoney("/wallets/convert", "POST", { fromCurrency, toCurrency, amount });
 }
 
 export function depositToWallet(currency, amount) {
-  return apiFetch("/wallets/deposit", { method: "POST", body: JSON.stringify({ currency, amount }) });
+  return moveMoney("/wallets/deposit", "POST", { currency, amount });
 }
 
 export function withdrawFromWallet(currency, amount) {
-  return apiFetch("/wallets/withdraw", { method: "POST", body: JSON.stringify({ currency, amount }) });
+  return moveMoney("/wallets/withdraw", "POST", { currency, amount });
 }
 
 export function getFxRates() {
@@ -305,10 +317,7 @@ export function getRecurringOrders() {
 }
 
 export function createRecurringOrder(symbol, amount, frequency, settlementCurrency = null) {
-  return apiFetch("/recurring-orders", {
-    method: "POST",
-    body: JSON.stringify({ symbol, amount, frequency, settlementCurrency }),
-  });
+  return moveMoney("/recurring-orders", "POST", { symbol, amount, frequency, settlementCurrency });
 }
 
 export function deleteRecurringOrder(id) {

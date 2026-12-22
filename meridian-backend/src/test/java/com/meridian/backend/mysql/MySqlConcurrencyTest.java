@@ -1,6 +1,7 @@
 package com.meridian.backend.mysql;
 
 import com.meridian.backend.dto.OrderRequest;
+import com.meridian.backend.dto.OrderResponse;
 import com.meridian.backend.model.Holding;
 import com.meridian.backend.model.OrderKind;
 import com.meridian.backend.model.OrderType;
@@ -14,6 +15,7 @@ import com.meridian.backend.repository.PortfolioRepository;
 import com.meridian.backend.repository.PriceHistoryRepository;
 import com.meridian.backend.repository.TickerRepository;
 import com.meridian.backend.repository.UserRepository;
+import com.meridian.backend.service.IdempotencyService;
 import com.meridian.backend.service.PortfolioService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -156,6 +158,27 @@ class MySqlConcurrencyTest {
             // 10 + 9 - 5: every paid-for order must be reflected in the holding
             assertThat(holdings.findByPortfolioId(portfolioId)).singleElement()
                     .extracting(Holding::getQuantity).satisfies(q -> assertThat(q).isEqualByComparingTo("14"));
+        }
+    }
+
+    @Test
+    void oneOrderSentManyTimesAtOnceWithTheSameKeyIsPlacedOnce() throws Exception {
+        IdempotencyService idempotency = app.getBean(IdempotencyService.class);
+        for (int round = 0; round < 5; round++) {
+            User user = newUser();
+            OrderRequest request = market(newTicker(), OrderType.BUY, "1");
+            String key = UUID.randomUUID().toString();
+            List<Runnable> copies = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                copies.add(() -> idempotency.once(user, key, "place order", request, OrderResponse.class,
+                        () -> portfolioService.placeOrder(request, user)));
+            }
+
+            int failed = runTogether(copies);
+
+            Long portfolioId = portfolios.findByUserId(user.getId()).orElseThrow().getId();
+            assertThat(failed).as("round %d: copies that got an error instead of the first answer", round).isZero();
+            assertThat(orders.findByPortfolioIdOrderByCreatedAtDesc(portfolioId)).as("round %d", round).hasSize(1);
         }
     }
 }
