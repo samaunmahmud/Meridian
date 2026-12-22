@@ -5,12 +5,13 @@ import { axeViolations } from "../test/axe";
 import AddMoneyModal from "./AddMoneyModal";
 import BalanceHero from "./BalanceHero";
 import InvestmentsList from "./InvestmentsList";
-import { depositToWallet, getPortfolio, getPortfolioHistory } from "../lib/api";
+import { depositToWallet, getMarketStatus, getPortfolio, getPortfolioHistory } from "../lib/api";
 
 vi.mock("../lib/api", () => ({
   getPortfolio: vi.fn(),
   getPortfolioHistory: vi.fn(),
   depositToWallet: vi.fn(),
+  getMarketStatus: vi.fn(),
 }));
 vi.mock("../lib/toast", () => ({ showToast: vi.fn() }));
 // The balance counts up to its value; show the final figure straight away in tests.
@@ -21,6 +22,7 @@ const btc = { symbol: "BTC", name: "Bitcoin", quantity: 0.5, marketValue: 30000,
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getMarketStatus.mockResolvedValue({ stocks: { open: false, nextOpen: new Date(Date.now() + 90 * 60000).toISOString() } });
   getPortfolio.mockResolvedValue({ totalValue: 10250, holdingsValue: 1280.76, cashBalance: 8969.24, holdings: [nvda, btc] });
   getPortfolioHistory.mockResolvedValue([{ totalValue: 10000 }, { totalValue: 10250 }]);
 });
@@ -41,7 +43,26 @@ describe("BalanceHero", () => {
     expect(screen.getByText(/\+\$300\.00 \(\+2\.00%\)/)).toBeInTheDocument();
   });
 
-  it("each round action button does its job", async () => {
+  it("says when an order placed now would fill", async () => {
+    render(<BalanceHero />);
+    expect(await screen.findByText("New York opens in 1 h 30 min")).toBeInTheDocument();
+    expect(screen.getByText(/fills at the open/)).toBeInTheDocument();
+  });
+
+  it("says how long is left while the market is open", async () => {
+    getMarketStatus.mockResolvedValue({ stocks: { open: true, nextClose: new Date(Date.now() + 192 * 60000).toISOString() } });
+    render(<BalanceHero />);
+    expect(await screen.findByText("New York is open for another 3 h 12 min")).toBeInTheDocument();
+  });
+
+  it("still shows the balance when the market status can't be read", async () => {
+    getMarketStatus.mockRejectedValue(new Error("down"));
+    render(<BalanceHero />);
+    expect(await screen.findByText("$10,250.00")).toBeInTheDocument();
+    expect(screen.queryByText(/New York/)).not.toBeInTheDocument();
+  });
+
+  it("each action button does its job", async () => {
     const handlers = { onBuy: vi.fn(), onSell: vi.fn(), onExchange: vi.fn(), onAddMoney: vi.fn() };
     render(<BalanceHero {...handlers} />);
     await screen.findByText("$10,250.00");
