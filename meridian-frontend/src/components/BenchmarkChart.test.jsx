@@ -65,6 +65,15 @@ describe("BenchmarkChart", () => {
     expect(screen.getByRole("button", { name: "3M" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("tells the page which ticker is being compared with", async () => {
+    getBenchmark.mockImplementation((symbol) => Promise.resolve(result(symbol, 1, 1)));
+    const onSymbol = vi.fn();
+    render(<BenchmarkChart refreshKey={0} onSymbol={onSymbol} />);
+    await waitFor(() => expect(onSymbol).toHaveBeenLastCalledWith("SPY"));
+    await userEvent.selectOptions(await screen.findByLabelText("Compare with"), "BTC");
+    expect(onSymbol).toHaveBeenLastCalledWith("BTC");
+  });
+
   it("uses the remembered ticker, and falls back to a stock rather than crypto", async () => {
     localStorage.setItem("meridian_benchmark", "AAPL");
     getBenchmark.mockResolvedValue(result("AAPL", 1, 1));

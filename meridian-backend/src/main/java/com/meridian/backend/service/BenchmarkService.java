@@ -8,7 +8,6 @@ import com.meridian.backend.exception.TickerNotFoundException;
 import com.meridian.backend.model.Order;
 import com.meridian.backend.model.OrderStatus;
 import com.meridian.backend.model.OrderType;
-import com.meridian.backend.model.PortfolioSnapshot;
 import com.meridian.backend.model.PriceHistory;
 import com.meridian.backend.model.SupportedCurrency;
 import com.meridian.backend.model.Ticker;
@@ -32,6 +31,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
@@ -80,28 +80,19 @@ public class BenchmarkService {
         }
         Duration window = MarketDataService.windowFor(range);
 
-        Long portfolioId = portfolioRepository.findByUserId(user.getId()).map(p -> p.getId()).orElse(null);
-        List<PortfolioSnapshot> snapshots = portfolioId == null ? List.of()
-                : snapshotRepository.findByPortfolioIdOrderByRecordedAtAsc(portfolioId);
-
-        // Growth is chained over the whole history and then rebased to the window, so a window that starts
-        // between two snapshots still treats money moved before it correctly.
-        List<Valuation> valuations = snapshots.stream().map(s -> new Valuation(s.getRecordedAt(), s.getTotalValue())).toList();
-        double[] growth = TimeWeightedReturn.growth(valuations, portfolioId == null ? List.of() : flowsInUsd(portfolioId));
-
-        Instant since = window == null ? null : clock.instant().minus(window);
-        int start = 0;
-        while (since != null && start < snapshots.size() && snapshots.get(start).getRecordedAt().isBefore(since)) start++;
-        if (snapshots.size() - start < 2) {
+        GrowthHistory history = growthHistory(user).since(window == null ? null : clock.instant().minus(window));
+        List<Instant> times = history.times();
+        double[] growth = history.growth();
+        if (times.size() < 2) {
             return new BenchmarkResponse(ticker.getSymbol(), ticker.getName(), null, null, List.of());
         }
 
-        List<PriceHistory> prices = pricesFrom(ticker.getId(), snapshots.get(start).getRecordedAt());
-        List<Point> all = new ArrayList<>(snapshots.size() - start);
+        List<PriceHistory> prices = pricesFrom(ticker.getId(), times.get(0));
+        List<Point> all = new ArrayList<>(times.size());
         BigDecimal basePrice = null;
         int p = -1;
-        for (int i = start; i < snapshots.size(); i++) {
-            Instant at = snapshots.get(i).getRecordedAt();
+        for (int i = 0; i < times.size(); i++) {
+            Instant at = times.get(i);
             while (p + 1 < prices.size() && !prices.get(p + 1).getRecordedAt().isAfter(at)) p++;
             BigDecimal benchmark = null;
             if (p >= 0) {
@@ -109,12 +100,37 @@ public class BenchmarkService {
                 if (basePrice == null) basePrice = price;
                 benchmark = percent(price.doubleValue() / basePrice.doubleValue());
             }
-            all.add(new Point(at, percent(growth[i] / growth[start]), benchmark));
+            all.add(new Point(at, percent(growth[i] / growth[0]), benchmark));
         }
 
         Point last = all.get(all.size() - 1);
         return new BenchmarkResponse(ticker.getSymbol(), ticker.getName(), last.portfolio(), last.benchmark(),
                 Downsample.evenlyOverTime(all, maxPoints, Point::at));
+    }
+
+    /** The value of 1 invested at each recorded moment, oldest first, with money moved in or out left out. */
+    public record GrowthHistory(List<Instant> times, double[] growth) {
+
+        /** Only what was recorded at or after {@code since} (null keeps everything). */
+        public GrowthHistory since(Instant since) {
+            int start = 0;
+            while (since != null && start < times.size() && times.get(start).isBefore(since)) start++;
+            return new GrowthHistory(times.subList(start, times.size()), Arrays.copyOfRange(growth, start, growth.length));
+        }
+    }
+
+    /**
+     * Growth is chained over the whole history; cut it to a window with {@link GrowthHistory#since} afterwards, so a
+     * window that starts between two snapshots still treats money moved before it correctly.
+     */
+    @Transactional(readOnly = true)
+    public GrowthHistory growthHistory(User user) {
+        Long portfolioId = portfolioRepository.findByUserId(user.getId()).map(p -> p.getId()).orElse(null);
+        if (portfolioId == null) return new GrowthHistory(List.of(), new double[0]);
+        List<Valuation> valuations = snapshotRepository.findByPortfolioIdOrderByRecordedAtAsc(portfolioId).stream()
+                .map(s -> new Valuation(s.getRecordedAt(), s.getTotalValue())).toList();
+        return new GrowthHistory(valuations.stream().map(Valuation::at).toList(),
+                TimeWeightedReturn.growth(valuations, flowsInUsd(portfolioId)));
     }
 
     /**
@@ -165,7 +181,8 @@ public class BenchmarkService {
     }
 
     // Oldest first: the last price at or before `from` (what it was worth when the window opened), then every later one.
-    private List<PriceHistory> pricesFrom(Long tickerId, Instant from) {
+    @Transactional(readOnly = true)
+    public List<PriceHistory> pricesFrom(Long tickerId, Instant from) {
         List<PriceHistory> newestFirst = priceHistoryRepository
                 .findByTickerIdAndRecordedAtGreaterThanEqualOrderByRecordedAtDesc(tickerId, from);
         List<PriceHistory> prices = new ArrayList<>(newestFirst.size() + 1);

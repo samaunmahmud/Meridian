@@ -219,6 +219,18 @@ export function getBenchmark(symbol, range) {
   return apiFetch(`/portfolio/benchmark?${query}`);
 }
 
+/**
+ * How bumpy the ride has been over `range`, and how today's money is spread: { dailyReturns, daysNeeded, volatility,
+ * sharpe, sortino, riskFreeRate, drawdown: { max, peakAt, troughAt, recoveredAt, current, points }, benchmark:
+ * { symbol, name, beta, volatility }, checks: [{ id, passed, value, limit, symbol }] }. Anything that can't be worked
+ * out yet is null. `symbol` (optional) is the ticker to measure beta against.
+ */
+export function getRisk(range, symbol) {
+  const query = new URLSearchParams({ range });
+  if (symbol) query.set("symbol", symbol);
+  return apiFetch(`/portfolio/risk?${query}`);
+}
+
 export function getOrders() {
   return apiFetch("/orders");
 }

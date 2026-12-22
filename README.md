@@ -30,7 +30,7 @@
 > **Simulated money only. Not financial advice.** Deposits are fake and there is no connection to a real broker or payment provider. Prices come from free market data plans and may be delayed.
 
 > [!NOTE]
-> **This project is finished.** Meridian reached v1.0.0 in October 2026 and is no longer in active development. Everything described here works and is tested; see [Project status](#project-status) for what was built and where it could go next.
+> **Complete, with occasional additions.** Meridian reached v1.0.0 in October 2026. Everything described here works and is tested; see [Project status](#project-status) for what was built, what has been added since and where it could go next.
 
 ---
 
@@ -87,7 +87,7 @@ Sign up and you get a virtual account. From there:
 | **WebSocket fan-out** | a price update reaches **1,000 connected clients in about 20 ms** |
 | **Database outage** | `/api/health` answers 503 within 5 s; everything works again **2–4 s after MySQL returns**, with nobody signed out |
 | **History clean-up** | 300,000 one-minute prices (208 days) shrank to **about 12,000 rows in 12 s**, with no visible change to any chart |
-| **Tests** | **316 backend (JUnit) + 210 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
+| **Tests** | **330 backend (JUnit) + 217 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
 
 The load numbers come from one 8-core Mac running the load generator, the backend and MySQL together, so treat them as a floor, not production sizing. The scripts and method are in [`scripts/load-test`](scripts/load-test/README.md).
 
@@ -103,6 +103,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 | 💰 **Dividends** | Whoever holds a stock when its ex-dividend date begins is paid in USD cash on the payment date, with a live notice. Each stock page shows the next and recent dividends, the yield and what you've received. |
 | 📊 **Performance** | Realized and unrealized profit and loss, fees paid, win rate, best and worst trade, and a per-stock breakdown. |
 | 🏁 **You vs the market** | Your time-weighted return next to any tracked ticker (SPY by default) over 1W / 1M / 3M / All. Deposits, withdrawals and currency moves don't count as gains. |
+| 🛡️ **Risk** | Volatility, deepest fall, Sharpe and Sortino ratios and beta, worked out from your recorded daily values and explained in plain words, with a chart of how far you have been below your high. Four checks look at how today's money is spread: largest holding, spread, crypto and commission. |
 | ⚖️ **Target allocation** | Set what share of the portfolio each stock should be. Meridian shows the drift and the trades that bring it back, each opening the trade form already filled in. |
 | 📝 **Notes and target prices** | Why you're watching a stock and the price you'd buy at. The watchlist shows how far each stock is from your target, and a price alert can tell you when it gets there. |
 | 🔔 **Alerts and emails** | Price and percentage-move alerts, plus emails when an alert fires or a queued order fills or is rejected (confirmed addresses only). |
@@ -345,6 +346,7 @@ Set these in `.env` (Docker) or `meridian-backend/.env` (development).
 | `MARKET_HOURS_ENFORCED` | `true` | Stocks trade only in the exchange session; `false` = any hour |
 | `HISTORY_FULL_RESOLUTION_DAYS`, `HISTORY_DAILY_AFTER_DAYS` | `7`, `90` | Keep every price / portfolio value for this many days, then one per hour, then (after the second number of days) one per day |
 | `HISTORY_RETENTION_CRON` | `0 30 3 * * *` | When the nightly clean-up runs |
+| `RISK_FREE_RATE_PERCENT` | `0` | Yearly return the Sharpe and Sortino ratios are measured against (e.g. a Treasury bill rate) |
 | `MARKETDATA_MAX_PRICE_AGE_MINUTES`, `MARKETDATA_MAX_FX_RATE_AGE_MINUTES` | `0` | Oldest price / exchange rate a trade may use; `0` = derived from the polling settings (at least 15 / 30 minutes) |
 | `MARKETDATA_CONNECT_TIMEOUT_MS`, `MARKETDATA_READ_TIMEOUT_MS` | `5000`, `10000` | When to give up on a provider request |
 | `PUBLIC_URL` | `http://localhost` (Docker) | Address people use in the browser; the only allowed CORS origin in Docker and the base of email links |
@@ -376,6 +378,7 @@ Every endpoint except sign-up, login, password reset and health needs the sessio
 | `GET` | `/api/portfolio`, `/history`, `/transactions` | Holdings and value, value over time, activity feed |
 | `GET` | `/api/portfolio/performance` | Realized and unrealized P/L, fees, win rate, per-stock breakdown |
 | `GET` | `/api/portfolio/benchmark?symbol=SPY&range=1M` | Your time-weighted return against a ticker |
+| `GET` | `/api/portfolio/risk?symbol=SPY&range=ALL` | Volatility, drawdown, Sharpe, Sortino, beta against a ticker (optional), and checks on how the money is spread |
 | `GET` / `PUT` | `/api/portfolio/rebalance`, `/api/portfolio/targets` | Drift from your target allocation and the trades to fix it; set the targets |
 | `POST` / `GET` | `/api/orders`, `/api/orders/open` | Place an order; order history; open orders |
 | `PUT` / `DELETE` | `/api/orders/{id}`, `/api/orders/{id}/note` | Edit a pending order (cancel and replace in one transaction), cancel it, or set its note |
@@ -415,7 +418,7 @@ CI (`.github/workflows/ci.yml`) runs the backend tests, the MySQL tests, the fro
 ```
 meridian-backend/src/main/java/com/meridian/backend/
 ├── controller/   REST endpoints (auth, portfolio and orders, wallets, market data, watchlist, alerts, recurring buys, dividends, health)
-├── service/      order engine, wallets and FX, performance, benchmark (time-weighted return), rebalancing, dividends, news
+├── service/      order engine, wallets and FX, performance, benchmark (time-weighted return), risk, rebalancing, dividends, news
 ├── client/       Alpha Vantage and Finnhub providers behind one MarketDataProvider interface, daily request budget
 ├── scheduler/    price and FX polling, recurring buys, dividends, portfolio snapshots, clean-up jobs
 ├── market/       NYSE/Nasdaq calendar: sessions, early closes, holidays
@@ -446,6 +449,7 @@ docker-compose.yml   the full stack (MySQL, backend, nginx)
 | **One `MarketDataProvider` interface** | Alpha Vantage and Finnhub are swappable with one setting, and a daily request budget keeps the free plans from running out by mid-morning. |
 | **Exchange calendar worked out by rule** | Holidays and early closes are calculated for any year, so nothing needs updating each January. |
 | **Time-weighted return for "you vs the market"** | A simple percentage would count a deposit as a gain. Chaining snapshot growth between cash flows measures only what the investments did. |
+| **Risk figures wait for 20 days of returns** | A yearly volatility or Sharpe ratio from a handful of days is mostly luck, so until then the app says how many days it has instead of showing a number. Only consecutive trading days count: weekends would water the volatility down, and a gap while the server was off is not one day's move. |
 | **Thin old history instead of deleting it** | Charts keep their shape for any range while the two biggest tables stay small. |
 
 ## Changing the database
@@ -457,12 +461,17 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 - Deposits are fake. Real money would need a licensed broker or payment partner and identity checks; that isn't a code change.
 - On Finnhub's free plan, stock and crypto quotes (`BINANCE:<SYMBOL>USDT`) and company news work, but exchange rates and dividends are paid features. Exchange rates therefore come from [Frankfurter](https://frankfurter.dev) (the European Central Bank's daily reference rates, free, no key), refreshed hourly; dividends show none.
 - There is no monitoring or alerting beyond `/api/health` (its `priceFeed` field is what to alert on). The interface has been checked with automated tools and by keyboard, but not with a real screen reader.
+- The risk checks know stocks from crypto but not a fund from a single company, so an index fund counts as one holding. Their limits are rules of thumb.
 - Load numbers come from one laptop. WebSocket sessions live in the memory of one backend, so running several backends behind a load balancer would need shared messaging first.
 - Prices come from a single provider at a time (see "When the database or the price provider is down" for what happens when it fails).
 
 ## Project status
 
-**Complete, v1.0.0 (October 2026).** Meridian was built from 18 September to 11 October 2026 and is now finished. The code stays here as a working, documented reference; no new features are planned.
+**Complete, v1.0.0 (October 2026).** Meridian was built from 18 September to 11 October 2026.
+
+### Added since v1.0.0
+
+- **Risk report (December 2026):** volatility, drawdown, Sharpe, Sortino, beta and checks on how the money is spread.
 
 ### What v1.0.0 contains
 

@@ -12,6 +12,8 @@ import PortfolioSummary from "./components/PortfolioSummary";
 import PortfolioAllocation from "./components/PortfolioAllocation";
 import PerformancePanel from "./components/PerformancePanel";
 import BenchmarkChart from "./components/BenchmarkChart";
+import RiskPanel from "./components/RiskPanel";
+import { savedBenchmark } from "./lib/benchmarkChoice";
 import RecentActivity from "./components/RecentActivity";
 import RebalancePanel from "./components/RebalancePanel";
 import TradePanel from "./components/TradePanel";
@@ -69,6 +71,7 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [sheet, setSheet] = useState(null); // { kind: "trade" | "exchange" | "addMoney", ... }
   const [searching, setSearching] = useState(false);
+  const [benchmark, setBenchmark] = useState(savedBenchmark); // what "You vs the market" compares with
 
   const liveUpdate = usePriceSocket(session ? session.email : null);
 
@@ -380,7 +383,8 @@ export default function App() {
               <main id="main-content" tabIndex={-1} data-ring-parent className={`${PAGE_PADDING} grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-6`}>
                 <div className="space-y-6 min-w-0">
                   <PortfolioSummary refreshKey={refreshKey} />
-                  <BenchmarkChart refreshKey={refreshKey} />
+                  <BenchmarkChart refreshKey={refreshKey} onSymbol={setBenchmark} />
+                  <RiskPanel refreshKey={refreshKey} symbol={benchmark} onSelect={openStock} />
                   <RebalancePanel refreshKey={refreshKey} onTrade={handleTrade} />
                   <PerformancePanel refreshKey={refreshKey} onSelect={openStock} />
                   <OrderHistory refreshKey={refreshKey} onChanged={handleOrderPlaced} />

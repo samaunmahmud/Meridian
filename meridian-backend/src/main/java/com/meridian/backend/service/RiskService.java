@@ -1,0 +1,231 @@
+package com.meridian.backend.service;
+
+import com.meridian.backend.dto.HoldingResponse;
+import com.meridian.backend.dto.PortfolioResponse;
+import com.meridian.backend.dto.RiskResponse;
+import com.meridian.backend.dto.RiskResponse.Benchmark;
+import com.meridian.backend.dto.RiskResponse.Check;
+import com.meridian.backend.dto.RiskResponse.CheckId;
+import com.meridian.backend.dto.RiskResponse.Drawdown;
+import com.meridian.backend.dto.RiskResponse.Point;
+import com.meridian.backend.exception.TickerNotFoundException;
+import com.meridian.backend.market.MarketCalendar;
+import com.meridian.backend.model.AssetType;
+import com.meridian.backend.model.Order;
+import com.meridian.backend.model.OrderStatus;
+import com.meridian.backend.model.PriceHistory;
+import com.meridian.backend.model.Ticker;
+import com.meridian.backend.model.User;
+import com.meridian.backend.repository.OrderRepository;
+import com.meridian.backend.repository.PortfolioRepository;
+import com.meridian.backend.repository.TickerRepository;
+import com.meridian.backend.service.BenchmarkService.GrowthHistory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Volatility, drawdown, Sharpe, Sortino and beta from the recorded value history, plus checks on how today's money
+ * is spread. All of it runs on time-weighted growth (see {@link TimeWeightedReturn}), so a withdrawal is not a crash.
+ */
+@Service
+public class RiskService {
+
+    /** About a month of trading. Yearly figures from a few days swing wildly, so they are not shown at all. */
+    public static final int MIN_DAILY_RETURNS = 20;
+    // Rules of thumb, not advice: the report shows each limit next to the value it was compared with.
+    public static final BigDecimal MAX_SINGLE_HOLDING = new BigDecimal("25");
+    public static final BigDecimal MIN_EFFECTIVE_HOLDINGS = new BigDecimal("5");
+    public static final BigDecimal MAX_CRYPTO = new BigDecimal("20");
+    public static final BigDecimal MAX_FEES = new BigDecimal("1");
+    private static final int CHART_POINTS = 300;
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
+
+    private final BenchmarkService benchmarkService;
+    private final PortfolioService portfolioService;
+    private final PortfolioRepository portfolioRepository;
+    private final TickerRepository tickerRepository;
+    private final OrderRepository orderRepository;
+    private final MarketCalendar marketCalendar;
+    private final Clock clock;
+    private final BigDecimal riskFreePercent;
+
+    public RiskService(BenchmarkService benchmarkService, PortfolioService portfolioService,
+                       PortfolioRepository portfolioRepository, TickerRepository tickerRepository,
+                       OrderRepository orderRepository, MarketCalendar marketCalendar, Clock clock,
+                       @Value("${risk.free-rate-percent:0}") BigDecimal riskFreePercent) {
+        this.benchmarkService = benchmarkService;
+        this.portfolioService = portfolioService;
+        this.portfolioRepository = portfolioRepository;
+        this.tickerRepository = tickerRepository;
+        this.orderRepository = orderRepository;
+        this.marketCalendar = marketCalendar;
+        this.clock = clock;
+        this.riskFreePercent = riskFreePercent;
+    }
+
+    /**
+     * @param symbol the ticker to measure beta against, or null for none
+     * @param range  "1D", "1W", "1M", "3M", "1Y" or "ALL" (also when null)
+     */
+    @Transactional
+    public RiskResponse report(User user, String symbol, String range) {
+        Duration window = MarketDataService.windowFor(range);
+        Ticker ticker = symbol == null || symbol.isBlank() ? null
+                : tickerRepository.findBySymbol(symbol.trim().toUpperCase()).orElseThrow(() -> new TickerNotFoundException(symbol));
+        PortfolioResponse valuation = portfolioService.getPortfolioValuation(user); // also creates a missing portfolio
+
+        GrowthHistory history = benchmarkService.growthHistory(user)
+                .since(window == null ? null : clock.instant().minus(window));
+        List<Instant> times = history.times();
+        double[] growth = history.growth();
+
+        List<Integer> closes = dayCloses(times);
+        double[] daily = dailyReturns(times, growth, closes);
+        boolean enough = daily.length >= MIN_DAILY_RETURNS;
+        double riskFree = riskFreePercent.doubleValue() / 100;
+
+        return new RiskResponse(daily.length, MIN_DAILY_RETURNS,
+                enough ? percent(RiskMath.annualVolatility(daily)) : null,
+                enough ? round(RiskMath.sharpe(daily, riskFree)) : null,
+                enough ? round(RiskMath.sortino(daily, riskFree)) : null,
+                riskFreePercent,
+                drawdown(times, growth),
+                ticker == null ? null : benchmark(ticker, times, growth, closes),
+                checks(user, valuation));
+    }
+
+    private static Drawdown drawdown(List<Instant> times, double[] growth) {
+        RiskMath.Drawdown d = RiskMath.drawdown(times, growth);
+        if (d == null) return null;
+        List<Point> all = new ArrayList<>(times.size());
+        for (int i = 0; i < times.size(); i++) all.add(new Point(times.get(i), round(d.series()[i])));
+        List<Point> points = new ArrayList<>(Downsample.evenlyOverTime(all, CHART_POINTS, Point::at));
+        // Thinning can skip the very moment the headline figure is about.
+        if (d.troughAt() != null && points.stream().noneMatch(p -> p.at().equals(d.troughAt()))) {
+            points.add(new Point(d.troughAt(), round(d.maxPercent())));
+            points.sort(Comparator.comparing(Point::at));
+        }
+        return new Drawdown(round(d.maxPercent()), d.peakAt(), d.troughAt(), d.recoveredAt(), round(d.currentPercent()), points);
+    }
+
+    /**
+     * The last recorded value of each finished trading day, as positions in {@code times}. Weekends and holidays have
+     * no close of their own (stocks don't move, and counting them would water the volatility down); what crypto does
+     * then shows up in the next trading day. Today is left out: it isn't over.
+     */
+    private List<Integer> dayCloses(List<Instant> times) {
+        LocalDate today = marketCalendar.dayOf(clock.instant());
+        Map<LocalDate, Integer> lastOfDay = new TreeMap<>();
+        for (int i = 0; i < times.size(); i++) {
+            LocalDate day = marketCalendar.dayOf(times.get(i));
+            if (day.isBefore(today) && marketCalendar.isTradingDay(day)) lastOfDay.put(day, i);
+        }
+        return List.copyOf(lastOfDay.values());
+    }
+
+    private double[] dailyReturns(List<Instant> times, double[] growth, List<Integer> closes) {
+        List<Double> returns = new ArrayList<>();
+        for (int c = 1; c < closes.size(); c++) {
+            int from = closes.get(c - 1);
+            int to = closes.get(c);
+            if (consecutive(times.get(from), times.get(to)) && growth[from] > 0) returns.add(growth[to] / growth[from] - 1);
+        }
+        return toArray(returns);
+    }
+
+    // If the server was off for days, the move across the gap is not one day's return.
+    private boolean consecutive(Instant from, Instant to) {
+        return marketCalendar.nextTradingDay(marketCalendar.dayOf(from)).equals(marketCalendar.dayOf(to));
+    }
+
+    // Both sides are read at the same moments, so a day only counts when both have a value at each end of it.
+    private Benchmark benchmark(Ticker ticker, List<Instant> times, double[] growth, List<Integer> closes) {
+        List<Double> mine = new ArrayList<>();
+        List<Double> theirs = new ArrayList<>();
+        if (closes.size() >= 2) {
+            List<PriceHistory> prices = benchmarkService.pricesFrom(ticker.getId(), times.get(closes.get(0)));
+            double[] priceAt = new double[closes.size()]; // 0 = no price yet
+            int p = -1;
+            for (int c = 0; c < closes.size(); c++) {
+                Instant at = times.get(closes.get(c));
+                while (p + 1 < prices.size() && !prices.get(p + 1).getRecordedAt().isAfter(at)) p++;
+                if (p >= 0) priceAt[c] = prices.get(p).getPrice().doubleValue();
+            }
+            for (int c = 1; c < closes.size(); c++) {
+                int from = closes.get(c - 1);
+                int to = closes.get(c);
+                if (priceAt[c - 1] <= 0 || growth[from] <= 0 || !consecutive(times.get(from), times.get(to))) continue;
+                mine.add(growth[to] / growth[from] - 1);
+                theirs.add(priceAt[c] / priceAt[c - 1] - 1);
+            }
+        }
+        boolean enough = mine.size() >= MIN_DAILY_RETURNS;
+        return new Benchmark(ticker.getSymbol(), ticker.getName(),
+                enough ? round(RiskMath.beta(toArray(mine), toArray(theirs))) : null,
+                enough ? percent(RiskMath.annualVolatility(toArray(theirs))) : null);
+    }
+
+    private List<Check> checks(User user, PortfolioResponse valuation) {
+        List<HoldingResponse> held = valuation.holdings().stream().filter(h -> h.marketValue().signum() > 0).toList();
+        if (held.isEmpty()) return List.of();
+        List<Check> checks = new ArrayList<>();
+
+        HoldingResponse largest = held.stream().max(Comparator.comparing(HoldingResponse::marketValue)).orElseThrow();
+        checks.add(atMost(CheckId.LARGEST_HOLDING, share(largest.marketValue(), valuation.totalValue()), MAX_SINGLE_HOLDING, largest.symbol()));
+
+        BigDecimal effective = BigDecimal.valueOf(RiskMath.effectiveHoldings(
+                held.stream().mapToDouble(h -> h.marketValue().doubleValue()).toArray())).setScale(1, RoundingMode.HALF_UP);
+        checks.add(new Check(CheckId.SPREAD, effective.compareTo(MIN_EFFECTIVE_HOLDINGS) >= 0, effective, MIN_EFFECTIVE_HOLDINGS, null));
+
+        BigDecimal crypto = held.stream().filter(h -> isCrypto(h.symbol())).map(HoldingResponse::marketValue)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        checks.add(atMost(CheckId.CRYPTO, share(crypto, valuation.totalValue()), MAX_CRYPTO, null));
+
+        BigDecimal putIn = benchmarkService.amountPutIn(user);
+        if (putIn.signum() > 0) checks.add(atMost(CheckId.FEES, share(feesPaid(user), putIn), MAX_FEES, null));
+        return checks;
+    }
+
+    private boolean isCrypto(String symbol) {
+        return tickerRepository.findBySymbol(symbol).map(t -> t.getAssetType() == AssetType.CRYPTO).orElse(false);
+    }
+
+    private BigDecimal feesPaid(User user) {
+        Long portfolioId = portfolioRepository.findByUserId(user.getId()).orElseThrow().getId();
+        return orderRepository.findByPortfolioIdAndStatusOrderByCreatedAtDesc(portfolioId, OrderStatus.FILLED).stream()
+                .map(Order::getFeeAmount).filter(fee -> fee != null).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static Check atMost(CheckId id, BigDecimal value, BigDecimal limit, String symbol) {
+        return new Check(id, value.compareTo(limit) <= 0, value, limit, symbol);
+    }
+
+    private static BigDecimal share(BigDecimal part, BigDecimal total) {
+        return total.signum() <= 0 ? BigDecimal.ZERO : part.multiply(HUNDRED).divide(total, 2, RoundingMode.HALF_UP);
+    }
+
+    private static double[] toArray(List<Double> values) {
+        return values.stream().mapToDouble(Double::doubleValue).toArray();
+    }
+
+    private static BigDecimal percent(Double fraction) {
+        return fraction == null ? null : round(fraction * 100);
+    }
+
+    private static BigDecimal round(Double value) {
+        return value == null ? null : BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP);
+    }
+}
