@@ -479,7 +479,8 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 
 ### Added since v1.0.0
 
-- **The sky over New York (December 2026):** a new home screen, colours and type, built around the exchange's clock.- **Linked exits (December 2026):** a take-profit and a stop-loss on the same shares, on their own or attached to a buy.
+- **The sky over New York (December 2026):** a new home screen, colours and type, built around the exchange's clock.
+- **Linked exits (December 2026):** a take-profit and a stop-loss on the same shares, on their own or attached to a buy.
 - **Risk report (December 2026):** volatility, drawdown, Sharpe, Sortino, beta and checks on how the money is spread.
 
 ### What v1.0.0 contains
