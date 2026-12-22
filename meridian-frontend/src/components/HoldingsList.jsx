@@ -19,7 +19,7 @@ function GainLoss({ holding }) {
   );
 }
 
-// One row per position at every size, as Revolut lists them: what it is and how much you hold on the left,
+// One row per position at every size: what it is and how much you hold on the left,
 // what it is worth and how it has done on the right. The price and average cost ride along in the subtitle.
 export default function HoldingsList({ holdings }) {
   return (
