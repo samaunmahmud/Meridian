@@ -88,7 +88,7 @@ Sign up and you get a virtual account. From there:
 | **WebSocket fan-out** | a price update reaches **1,000 connected clients in about 20 ms** |
 | **Database outage** | `/api/health` answers 503 within 5 s; everything works again **2–4 s after MySQL returns**, with nobody signed out |
 | **History clean-up** | 300,000 one-minute prices (208 days) shrank to **about 12,000 rows in 12 s**, with no visible change to any chart |
-| **Tests** | **340 backend (JUnit) + 301 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
+| **Tests** | **340 backend (JUnit) + 311 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
 
 The load numbers come from one 8-core Mac running the load generator, the backend and MySQL together, so treat them as a floor, not production sizing. The scripts and method are in [`scripts/load-test`](scripts/load-test/README.md).
 
@@ -184,6 +184,7 @@ flowchart LR
 A paper-trading app is still a ledger, and a race in money code doesn't crash; it quietly gets the balance wrong. Meridian treats that as the main risk:
 
 - **Locks on every money path.** Orders, conversions, dividends and recurring buys lock the account's rows before they read a balance, and MySQL runs at `READ COMMITTED`. Under MySQL's default `REPEATABLE READ`, simultaneous orders from one account overwrote each other: a load test once left 130 of 1,550 positions wrong while every request answered 200.
+- **Safe to send twice.** If the connection drops after an order is placed but before the answer arrives, the browser can't tell whether it worked. So every request that moves money carries an `Idempotency-Key`: the browser asks again with the same key, and the server gives back the first answer instead of buying twice. The key is saved in the same transaction as the money, so there is never one without the other.
 - **Invariants checked after load.** [`invariants.sql`](scripts/load-test/invariants.sql) checks that every user's cash equals their deposits plus their ledger, and every holding equals filled buys minus filled sells. Both must report 0 mismatches.
 - **Real-MySQL tests in CI.** `MySqlConcurrencyTest` fires simultaneous orders from one account at a real MySQL 8.4, because the in-memory H2 used by the other tests can't show the bug.
 - **Reservations, not hopes.** A pending limit buy holds its money and commission; a queued market buy holds the last price plus a 10% cushion and is rejected (never overdrawn) if the stock opens beyond it.
@@ -411,6 +412,8 @@ Every endpoint except sign-up, login, password reset and health needs the sessio
 | `GET` | `/api/health` | Database and price-feed status |
 | WebSocket | `/ws/prices` | Live prices, exchange rates, fills, rejections, alerts and dividends |
 
+Every request that moves money accepts an optional `Idempotency-Key` header (any text, unique per request). Sending the same request again with the same key within a day returns the first answer; using the key for a different request returns 422. A refused request isn't remembered, so it can be tried again.
+
 ## Tests
 
 ```sh
@@ -450,7 +453,7 @@ meridian-backend/src/main/java/com/meridian/backend/
 ├── websocket/    live price and event push
 ├── mail/         SMTP or log-only email
 └── model/, repository/, dto/, exception/, config/
-meridian-backend/src/main/resources/db/migration/   Flyway schema, V1–V14
+meridian-backend/src/main/resources/db/migration/   Flyway schema, V1–V15
 
 meridian-frontend/src/
 ├── components/   Home, StockPage, Portfolio, trade sheet, pickers, charts, modals, command palette
@@ -467,6 +470,7 @@ docker-compose.yml   the full stack (MySQL, backend, nginx)
 | Decision | Why |
 |---|---|
 | **MySQL at `READ COMMITTED` with row locks** | Money paths read a balance and then write it. Locking the account's rows makes concurrent orders queue instead of overwriting each other, which a load test proved was happening. |
+| **The idempotency key is saved with the order, not before it** | Payment systems that call an outside service must claim a key first and then handle claims that never finished. Here an order is one database transaction, so saving the key inside it leaves only two outcomes: both happened, or neither did. The portfolio lock makes copies that arrive together queue, and a unique key backs it up. |
 | **Flyway owns the schema** | Hibernate runs with `ddl-auto=validate`, so the backend refuses to start if the code and the schema disagree. Every change is a new numbered migration, never an edit. |
 | **JWT in an HttpOnly cookie** | Page scripts can't read the session, and one cookie covers both the REST API and the WebSocket handshake. |
 | **One `MarketDataProvider` interface** | Alpha Vantage and Finnhub are swappable with one setting, and a daily request budget keeps the free plans from running out by mid-morning. |
@@ -495,6 +499,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 
 ### Added since v1.0.0
 
+- **Safe to send twice (December 2026):** a lost answer no longer risks a second order, deposit, conversion or recurring buy.
 - **Browser demo (December 2026):** the whole app with a working exchange and no server. Charts now load only when opened, which cut the first JavaScript download from 263 KB to 141 KB (gzipped).
 - **The sky over New York (December 2026):** a new home screen, colours and type, built around the exchange's clock.
 - **Linked exits (December 2026):** a take-profit and a stop-loss on the same shares, on their own or attached to a buy.
