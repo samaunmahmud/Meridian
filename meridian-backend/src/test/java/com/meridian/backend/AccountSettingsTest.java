@@ -158,7 +158,7 @@ class AccountSettingsTest {
 
         // Give the account something in most of its tables.
         mvc.perform(send(MockMvcRequestBuilders.post("/api/wallets/deposit"), Map.of("currency", "EUR", "amount", 50))
-                .cookie(session)).andReturn();
+                .header("Idempotency-Key", "delete-me").cookie(session)).andReturn();
         mvc.perform(send(MockMvcRequestBuilders.post("/api/watchlist"), Map.of("symbol", "AAPL")).cookie(session)).andReturn();
         String dividendSymbol = "D" + Math.abs(email.hashCode() % 1_000_000);
         jdbc.update("insert into tickers (symbol, name, exchange, asset_type) values (?, 'Dividend payer', 'TEST', 'STOCK')", dividendSymbol);
@@ -182,7 +182,7 @@ class AccountSettingsTest {
             assertThat(jdbc.queryForObject("select count(*) from " + table + " where portfolio_id = ?", Integer.class, portfolioId))
                     .as(table).isZero();
         }
-        for (String table : new String[]{"watchlist_items", "alerts", "auth_tokens"}) {
+        for (String table : new String[]{"watchlist_items", "alerts", "auth_tokens", "idempotency_keys"}) {
             assertThat(jdbc.queryForObject("select count(*) from " + table + " where user_id = ?", Integer.class, userId))
                     .as(table).isZero();
         }

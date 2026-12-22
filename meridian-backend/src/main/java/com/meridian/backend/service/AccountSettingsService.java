@@ -31,7 +31,7 @@ public class AccountSettingsService {
     private static final String[] PORTFOLIO_TABLES = {
             "allocation_targets", "dividend_payments", "holdings", "orders", "transactions", "portfolio_snapshots", "recurring_orders", "wallets"
     };
-    private static final String[] USER_TABLES = {"auth_tokens", "alerts", "watchlist_items"};
+    private static final String[] USER_TABLES = {"auth_tokens", "alerts", "watchlist_items", "idempotency_keys"};
 
     private final UserRepository userRepository;
     private final PortfolioRepository portfolioRepository;
