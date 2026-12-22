@@ -3,7 +3,7 @@ import TickerAvatar from "./TickerAvatar";
 
 const CURRENCY_SIGNS = { USD: "$", EUR: "€", GBP: "£" };
 
-// A tappable row, like Revolut's account and stock pickers. The native select lies invisibly on top of it, so
+// A tappable row for choosing an account or a stock. The native select lies invisibly on top of it, so
 // it keeps its label, keyboard use and the phone's own picker while the row shows what is chosen.
 export default function PickerRow({ id, label, value, onChange, options, children }) {
   return (

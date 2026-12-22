@@ -22,9 +22,9 @@ export function LogoMark({ size = 28, className = "" }) {
 }
 
 // Mark + wordmark, set in the bold display cut of the interface font.
-export default function Logo({ size = 24 }) {
+export default function Logo({ size = 24, className = "text-bone" }) {
   return (
-    <div className="flex items-center text-bone select-none" style={{ gap: size * 0.4 }}>
+    <div className={`flex items-center select-none ${className}`} style={{ gap: size * 0.4 }}>
       <LogoMark size={Math.round(size * 1.2)} />
       <span className="font-display font-extrabold leading-none" style={{ fontSize: size, letterSpacing: "-0.035em" }}>
         Meridian

@@ -87,7 +87,7 @@ Sign up and you get a virtual account. From there:
 | **WebSocket fan-out** | a price update reaches **1,000 connected clients in about 20 ms** |
 | **Database outage** | `/api/health` answers 503 within 5 s; everything works again **2–4 s after MySQL returns**, with nobody signed out |
 | **History clean-up** | 300,000 one-minute prices (208 days) shrank to **about 12,000 rows in 12 s**, with no visible change to any chart |
-| **Tests** | **330 backend (JUnit) + 217 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
+| **Tests** | **340 backend (JUnit) + 247 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
 
 The load numbers come from one 8-core Mac running the load generator, the backend and MySQL together, so treat them as a floor, not production sizing. The scripts and method are in [`scripts/load-test`](scripts/load-test/README.md).
 
@@ -97,6 +97,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 |---|---|
 | 📈 **Stocks and crypto** | Search any ticker, add it to your watchlist, and see live prices, today's change and a sparkline for each. |
 | 🧾 **Real order types** | Market, limit, stop-loss and trailing stop (the stop follows the price up by a set percentage). Set a take-profit and a stop-loss together: whichever fills first cancels the other, and a buy can carry both. Pending orders can be edited or cancelled, and each order can carry a note. Order history reads like a bank statement, grouped by Today, Yesterday and date. |
+| 🌅 **The sky over New York** | Home shows the sky as it is in New York right now, with the sun crossing it and the trading session marked on its path. It says how long until the market opens or closes, in your own time, and when an order placed now would fill. |
 | 🔁 **Recurring buys** | Buy a fixed amount daily, weekly or monthly. A buy that falls due while the market is closed waits for the open. |
 | 🕰️ **Exchange hours** | 09:30–16:00 New York time, early closes and holidays worked out by rule for any year. A market order placed while the market is closed is queued and fills at the open. Crypto never closes. |
 | 💱 **Three currencies** | USD, EUR and GBP wallets. Pay for any order from any wallet; a pending limit buy reserves its money and commission. |
@@ -110,10 +111,16 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 | 📰 **Company news** | Newest first on every stock page, with the source, age and (on Alpha Vantage) a bullish or bearish rating. |
 | ⌨️ **Search from anywhere** | <kbd>⌘K</kbd> / <kbd>Ctrl K</kbd> or <kbd>/</kbd> jumps to any stock, page or action. |
 | 🔐 **Account** | Sign-up with email verification, password reset, change password (signs out other devices), CSV export of orders and activity, and account deletion. |
-| 🌗 **Light and dark, phone and desktop** | A Revolut-style interface that follows your device: high-contrast dark mode, tappable stock and wallet pickers, a large amount with a price / fee / total summary when trading, and installable on a phone's home screen. Every colour is tested against WCAG contrast in both themes. |
+| 🌗 **Light and dark, phone and desktop** | An interface that follows your device: high-contrast dark mode, tappable stock and wallet pickers, a large amount with a price / fee / total summary when trading, and installable on a phone's home screen. Every colour is tested against WCAG contrast in both themes. |
 
 
 ## Screenshots
+
+| Night in New York | Market open | Dawn, on a phone |
+| :---: | :---: | :---: |
+| ![Home at 02:45 in London: a night sky over New York, with the market opening in 11 hours 45 minutes](docs/screenshots/sky-night.png) | ![Home during trading: a blue sky with the sun on the session, and time left until the close](docs/screenshots/sky-open.png) | <img src="docs/screenshots/sky-dawn-phone.png" alt="Home on a phone at dawn in New York" width="220"> |
+
+<sub>The new home screen, shown with made-up figures. The screenshots below were taken before it, in the earlier colours.</sub>
 
 Every screen comes in both themes; the app follows your device's setting, and the sun / moon switch overrides it. All of them show a seeded demo account with months of trading history.
 
@@ -472,6 +479,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 
 ### Added since v1.0.0
 
+- **The sky over New York (December 2026):** a new home screen, colours and type, built around the exchange's clock.
 - **Linked exits (December 2026):** a take-profit and a stop-loss on the same shares, on their own or attached to a buy.
 - **Risk report (December 2026):** volatility, drawdown, Sharpe, Sortino, beta and checks on how the money is spread.
 
@@ -482,7 +490,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 - **Three currencies and dividends:** USD, EUR and GBP wallets at ECB rates (Frankfurter) or Alpha Vantage, and dividends paid to whoever held the stock on the ex-date.
 - **Honest performance:** time-weighted return against any ticker, and value changes that leave out money you put in.
 - **Live everything:** prices, fills, alerts and dividends over WebSocket, with near-live quotes from Finnhub.
-- **A Revolut-style interface:** dark and light themes tested for contrast, a phone layout with a trade sheet, and day-grouped history.
+- **One interface for phone and desktop:** dark and light themes tested for contrast, a phone layout with a trade sheet, and day-grouped history.
 - **Ready to run:** Docker Compose with nginx, health checks, backups and restore, nightly history thinning and CI on every push.
 
 ### By the numbers
