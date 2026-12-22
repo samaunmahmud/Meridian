@@ -10,6 +10,7 @@ import com.meridian.backend.dto.PortfolioResponse;
 import com.meridian.backend.dto.PortfolioSnapshotResponse;
 import com.meridian.backend.dto.RebalanceResponse;
 import com.meridian.backend.dto.ReplaceOrderRequest;
+import com.meridian.backend.dto.RiskResponse;
 import com.meridian.backend.dto.TargetsRequest;
 import com.meridian.backend.dto.TransactionResponse;
 import com.meridian.backend.dto.WithdrawRequest;
@@ -18,6 +19,7 @@ import com.meridian.backend.service.BenchmarkService;
 import com.meridian.backend.service.PerformanceService;
 import com.meridian.backend.service.PortfolioService;
 import com.meridian.backend.service.RebalanceService;
+import com.meridian.backend.service.RiskService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -31,13 +33,16 @@ public class PortfolioController {
     private final PerformanceService performanceService;
     private final BenchmarkService benchmarkService;
     private final RebalanceService rebalanceService;
+    private final RiskService riskService;
 
     public PortfolioController(PortfolioService portfolioService, PerformanceService performanceService,
-                               BenchmarkService benchmarkService, RebalanceService rebalanceService) {
+                               BenchmarkService benchmarkService, RebalanceService rebalanceService,
+                               RiskService riskService) {
         this.portfolioService = portfolioService;
         this.performanceService = performanceService;
         this.benchmarkService = benchmarkService;
         this.rebalanceService = rebalanceService;
+        this.riskService = riskService;
     }
 
     @GetMapping("/portfolio")
@@ -63,6 +68,12 @@ public class PortfolioController {
                                           @RequestParam(required = false) String range,
                                           @RequestParam(required = false) Integer points) {
         return benchmarkService.compare(user, symbol, range, points);
+    }
+
+    @GetMapping("/portfolio/risk")
+    public RiskResponse getRisk(@AuthenticationPrincipal User user, @RequestParam(required = false) String symbol,
+                                @RequestParam(required = false) String range) {
+        return riskService.report(user, symbol, range);
     }
 
     @GetMapping("/portfolio/rebalance")

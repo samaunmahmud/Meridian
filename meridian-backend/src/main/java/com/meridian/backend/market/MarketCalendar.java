@@ -114,7 +114,18 @@ public class MarketCalendar {
         return before.atTime(closeTime(before)).atZone(NEW_YORK).toInstant();
     }
 
-    boolean isTradingDay(LocalDate day) {
+    /** The exchange's calendar day at this moment. */
+    public LocalDate dayOf(Instant at) {
+        return at.atZone(NEW_YORK).toLocalDate();
+    }
+
+    public LocalDate nextTradingDay(LocalDate day) {
+        LocalDate next = day.plusDays(1);
+        while (!isTradingDay(next)) next = next.plusDays(1);
+        return next;
+    }
+
+    public boolean isTradingDay(LocalDate day) {
         DayOfWeek dow = day.getDayOfWeek();
         return dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY && !holidays(day.getYear()).contains(day);
     }

@@ -51,6 +51,8 @@ services:
       # Nightly clean-up of old price and portfolio history (full detail for this many days, then hourly, then daily).
       HISTORY_FULL_RESOLUTION_DAYS: ${HISTORY_FULL_RESOLUTION_DAYS:-7}
       HISTORY_DAILY_AFTER_DAYS: ${HISTORY_DAILY_AFTER_DAYS:-90}
+      # Yearly return, in %, that the Sharpe and Sortino ratios are measured against.
+      RISK_FREE_RATE_PERCENT: ${RISK_FREE_RATE_PERCENT:-0}
       # How old a price / exchange rate may be before trades on it are refused (0 = worked out
       # from the polling settings), and when to give up on a provider request.
       MARKETDATA_MAX_PRICE_AGE_MINUTES: ${MARKETDATA_MAX_PRICE_AGE_MINUTES:-0}

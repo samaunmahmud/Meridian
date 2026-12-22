@@ -2,6 +2,7 @@ import { PillSelect } from "./PickerRow";
 import { useEffect, useState } from "react";
 import { LineChart, Line, ResponsiveContainer, YAxis, Tooltip, ReferenceLine } from "recharts";
 import { getBenchmark, getTickers } from "../lib/api";
+import { saveBenchmark, savedBenchmark } from "../lib/benchmarkChoice";
 import Segmented from "./Segmented";
 import Skeleton from "./Skeleton";
 
@@ -11,7 +12,6 @@ const RANGES = [
   { key: "3M", label: "3M" },
   { key: "ALL", label: "All" },
 ];
-const STORAGE_KEY = "meridian_benchmark";
 // Index funds people usually measure themselves against, best first, when one is tracked.
 const PREFERRED = ["SPY", "VOO", "IVV", "QQQ", "VTI"];
 
@@ -24,17 +24,9 @@ function tone(value) {
   return value > 0 ? "text-gain" : value < 0 ? "text-loss" : "text-bone";
 }
 
-function savedSymbol() {
-  try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
 function pickDefault(tickers) {
   const symbols = tickers.map((t) => t.symbol);
-  const saved = savedSymbol();
+  const saved = savedBenchmark();
   if (saved && symbols.includes(saved)) return saved;
   return PREFERRED.find((s) => symbols.includes(s)) ?? tickers.find((t) => t.assetType !== "CRYPTO")?.symbol ?? symbols[0];
 }
@@ -80,7 +72,8 @@ function summary(data) {
 
 // Your returns next to a ticker's over the same window. Money you add or take out is not counted
 // as a gain or a loss (the server works out a time-weighted return), so the two lines are fair to compare.
-export default function BenchmarkChart({ refreshKey }) {
+// `onSymbol` hears which ticker is being compared with, so other panels can use the same one.
+export default function BenchmarkChart({ refreshKey, onSymbol }) {
   const [tickers, setTickers] = useState(null);
   const [symbol, setSymbol] = useState(null);
   const [range, setRange] = useState("1M");
@@ -101,6 +94,10 @@ export default function BenchmarkChart({ refreshKey }) {
     };
   }, [refreshKey]);
 
+  useEffect(() => {
+    if (symbol) onSymbol?.(symbol);
+  }, [symbol, onSymbol]);
+
   // A stale answer (an earlier, slower request) is ignored.
   useEffect(() => {
     if (!symbol) return;
@@ -115,11 +112,7 @@ export default function BenchmarkChart({ refreshKey }) {
 
   function choose(next) {
     setSymbol(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // storage unavailable: the choice just isn't remembered
-    }
+    saveBenchmark(next);
   }
 
   if (failed && !data) return null;
