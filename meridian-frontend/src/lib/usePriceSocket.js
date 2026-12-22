@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { socketUrl } from "./config";
+import { inDemo } from "./demoMode";
 
 // Returns the most recent WebSocket message, whatever kind it is
 // ({ kind: "PRICE_UPDATE", ... } or { kind: "ALERT_TRIGGERED", ... }).
@@ -15,6 +16,20 @@ export function usePriceSocket(userKey) {
   const [latestMessage, setLatestMessage] = useState(null);
 
   useEffect(() => {
+    if (!inDemo()) return undefined;
+    let stop = null;
+    let left = false;
+    import("../demo/api").then(({ subscribe }) => {
+      if (!left) stop = subscribe(setLatestMessage);
+    });
+    return () => {
+      left = true;
+      stop?.();
+    };
+  }, [userKey]);
+
+  useEffect(() => {
+    if (inDemo()) return undefined;
     let ws;
     let retryTimer;
     let attempts = 0;
