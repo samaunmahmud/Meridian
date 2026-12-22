@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/hero.png" alt="Meridian: Home under a daytime New York sky, a stock on a phone in the light theme, and Home at dawn on a phone" width="100%" />
+  <img src="docs/screenshots/hero.png" alt="Meridian: Home under a daytime New York sky, and at dawn on a phone" width="100%" />
 </p>
 
 <h1 align="center">Meridian: practise investing without risking a penny</h1>
