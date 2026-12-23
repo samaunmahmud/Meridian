@@ -20,7 +20,8 @@ class ArchitectureTest {
 
     @Test
     void controllersOnlyTranslateRequestsAndLeaveTheDatabaseToServices() {
-        noClasses().that().resideInAPackage("..controller..")
+        // The health check is the one exception: asking the database for "select 1" is its whole job.
+        noClasses().that().resideInAPackage("..controller..").and().doNotHaveSimpleName("HealthController")
                 .should().dependOnClassesThat().resideInAnyPackage("..repository..", "jakarta.persistence..", "org.springframework.jdbc..")
                 .because("a controller that writes to the database skips the portfolio lock").check(APP);
     }
