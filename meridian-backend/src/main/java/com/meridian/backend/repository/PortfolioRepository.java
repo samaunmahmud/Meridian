@@ -30,7 +30,4 @@ public interface PortfolioRepository extends JpaRepository<Portfolio, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Portfolio p where p.id = :id")
     Optional<Portfolio> findByIdForUpdate(@Param("id") Long id);
-
-    @Query("select p.id from Portfolio p order by p.id")
-    List<Long> findAllIds();
 }
