@@ -104,6 +104,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 | 💱 **Three currencies** | USD, EUR and GBP wallets. Pay for any order from any wallet; a pending limit buy reserves its money and commission. |
 | 💰 **Dividends** | Whoever holds a stock when its ex-dividend date begins is paid in USD cash on the payment date, with a live notice. Each stock page shows the next and recent dividends, the yield and what you've received. |
 | 📊 **Performance** | Realized and unrealized profit and loss, fees paid, win rate, best and worst trade, and a per-stock breakdown. |
+| 🇬🇧 **UK capital gains** | What your sales would mean for a UK tax return if they were real: each sale matched by HMRC's same-day, 30-day and average-cost rules, in pounds at the exchange rate of its own day, against the year's tax-free allowance. It warns you while buying a stock back would still change the result, and the working downloads as CSV. |
 | 🏁 **You vs the market** | Your time-weighted return next to any tracked ticker (SPY by default) over 1W / 1M / 3M / All. Deposits, withdrawals and currency moves don't count as gains. |
 | 🛡️ **Risk** | Volatility, deepest fall, Sharpe and Sortino ratios and beta, worked out from your recorded daily values and explained in plain words, with a chart of how far you have been below your high. Four checks look at how today's money is spread: largest holding, spread, crypto and commission. |
 | ⚖️ **Target allocation** | Set what share of the portfolio each stock should be. Meridian shows the drift and the trades that bring it back, each opening the trade form already filled in. |
@@ -186,6 +187,7 @@ A paper-trading app is still a ledger, and a race in money code doesn't crash; i
 - **Locks on every money path.** Orders, conversions, dividends and recurring buys lock the account's rows before they read a balance, and MySQL runs at `READ COMMITTED`. Under MySQL's default `REPEATABLE READ`, simultaneous orders from one account overwrote each other: a load test once left 130 of 1,550 positions wrong while every request answered 200.
 - **Safe to send twice.** If the connection drops after an order is placed but before the answer arrives, the browser can't tell whether it worked. So every request that moves money carries an `Idempotency-Key`: the browser asks again with the same key, and the server gives back the first answer instead of buying twice. The key is saved in the same transaction as the money, so there is never one without the other.
 - **The books are checked every night.** Every balance, share count and hold is worked out again from the history and compared with what is stored; a difference is logged as an error. Anyone can run it on their own account from the Activity page. It only reports, and never changes a balance.
+- **Tax rules checked against HMRC's own answers.** Six worked examples from HMRC's guidance sit in [one file](meridian-backend/src/test/resources/hmrc-examples.json) that both the Java engine and the browser demo are tested with. Where HMRC gives only dates and share counts, the file says which amounts are ours. A second test trades at random and checks that every pound of cost ends up in a sale or in the pool.
 - **Invariants checked after load.** [`invariants.sql`](scripts/load-test/invariants.sql) checks that every user's cash equals their deposits plus their ledger, and every holding equals filled buys minus filled sells. Both must report 0 mismatches.
 - **Real-MySQL tests in CI.** `MySqlConcurrencyTest` fires simultaneous orders from one account at a real MySQL 8.4, because the in-memory H2 used by the other tests can't show the bug.
 - **Reservations, not hopes.** A pending limit buy holds its money and commission; a queued market buy holds the last price plus a 10% cushion and is rejected (never overdrawn) if the stock opens beyond it.
@@ -402,6 +404,7 @@ Every endpoint except sign-up, login, password reset and health needs the sessio
 | `GET` | `/api/market/status`, `/movers`, `/changes` | Whether each market is open, top movers, today's change for every ticker |
 | `GET` | `/api/portfolio`, `/history`, `/transactions` | Holdings and value, value over time, activity feed |
 | `GET` | `/api/portfolio/performance` | Realized and unrealized P/L, fees, win rate, per-stock breakdown |
+| `GET` | `/api/portfolio/tax?year=2026-27` | UK capital gains for a tax year (the current one by default), with how each sale was matched |
 | `GET` | `/api/portfolio/benchmark?symbol=SPY&range=1M` | Your time-weighted return against a ticker |
 | `GET` | `/api/portfolio/risk?symbol=SPY&range=ALL` | Volatility, drawdown, Sharpe, Sortino, beta against a ticker (optional), and checks on how the money is spread |
 | `GET` / `PUT` | `/api/portfolio/rebalance`, `/api/portfolio/targets` | Drift from your target allocation and the trades to fix it; set the targets |
@@ -454,7 +457,7 @@ meridian-backend/src/main/java/com/meridian/backend/
 ├── websocket/    live price and event push
 ├── mail/         SMTP or log-only email
 └── model/, repository/, dto/, exception/, config/
-meridian-backend/src/main/resources/db/migration/   Flyway schema, V1–V16
+meridian-backend/src/main/resources/db/migration/   Flyway schema, V1–V17
 
 meridian-frontend/src/
 ├── components/   Home, StockPage, Portfolio, trade sheet, pickers, charts, modals, command palette
@@ -492,6 +495,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 - On Finnhub's free plan, stock and crypto quotes (`BINANCE:<SYMBOL>USDT`) and company news work, but exchange rates and dividends are paid features. Exchange rates therefore come from [Frankfurter](https://frankfurter.dev) (the European Central Bank's daily reference rates, free, no key), refreshed hourly; dividends show none.
 - There is no monitoring or alerting beyond `/api/health` (its `priceFeed` field is what to alert on). The interface has been checked with automated tools and by keyboard, but not with a real screen reader.
 - The risk checks know stocks from crypto but not a fund from a single company, so an index fund counts as one holding. Their limits are rules of thumb.
+- The UK capital gains report is an estimate for practice trades, not tax advice. It assumes a UK resident holding outside an ISA, leaves out losses brought forward and dividend tax, and treats funds like shares, though gains on many US funds (SPY among them) are taxed as income. The allowance and rates are written in `TaxYear.java` and need a new line each April; a year without one shows its gains but no tax. Trades made before December 2026 have no exchange rate saved, so they use the latest one and the page says so.
 - Load numbers come from one laptop. WebSocket sessions live in the memory of one backend, so running several backends behind a load balancer would need shared messaging first.
 - Prices come from a single provider at a time (see "When the database or the price provider is down" for what happens when it fails).
 
@@ -501,6 +505,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 
 ### Added since v1.0.0
 
+- **UK capital gains (December 2026):** HMRC's share matching rules, tested against HMRC's worked examples.
 - **Balance check (December 2026):** building it found two bugs, both fixed: withdrawals from one endpoint were recorded as money in, and a trade could round its balance and its history differently by 0.0001.
 - **Safe to send twice (December 2026):** a lost answer no longer risks a second order, deposit, conversion or recurring buy.
 - **Browser demo (December 2026):** the whole app with a working exchange and no server. Charts now load only when opened, which cut the first JavaScript download from 263 KB to 141 KB (gzipped).

@@ -74,17 +74,17 @@ function Sale({ sale }) {
         <dl className="text-[13px] pl-12 pr-6 pt-1 pb-3 space-y-1.5">
           <div className="flex justify-between gap-4">
             <dt className="text-muted">Sold for</dt>
-            <dd className="font-mono">{pounds(sale.proceeds)}</dd>
+            <dd className="font-mono whitespace-nowrap">{pounds(sale.proceeds)}</dd>
           </div>
           {sale.matches.map((m) => (
             <div key={`${m.rule}${m.boughtOn}`} className="flex justify-between gap-4">
               <dt className="text-muted">{count(m.quantity)} {MATCHED[m.rule]?.(m) ?? "matched"}</dt>
-              <dd className="font-mono">−{pounds(m.cost)}</dd>
+              <dd className="font-mono whitespace-nowrap">−{pounds(m.cost)}</dd>
             </div>
           ))}
           <div className="flex justify-between gap-4">
             <dt className="text-muted">Commission to sell</dt>
-            <dd className="font-mono">−{pounds(sale.fee)}</dd>
+            <dd className="font-mono whitespace-nowrap">−{pounds(sale.fee)}</dd>
           </div>
         </dl>
       </details>
@@ -150,7 +150,7 @@ export default function TaxPanel({ refreshKey }) {
                 <h3 className="text-sm font-semibold text-bone">The 30-day rule</h3>
                 {report.buyBacks.map((b) => (
                   <p key={`${b.symbol}${b.soldOn}`}>
-                    Buying {b.symbol} again by {day(b.until, true)} changes the gain on the {b.quantity} you sold on {day(b.soldOn)}: they are matched with the new shares, not your average cost.
+                    Buying {b.symbol} again by {day(b.until, true)} changes the gain on the {b.quantity} you sold on {day(b.soldOn)}: as many as you buy back are matched with the new shares, not your average cost.
                   </p>
                 ))}
               </div>
