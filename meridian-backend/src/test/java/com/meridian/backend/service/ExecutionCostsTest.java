@@ -3,7 +3,13 @@ package com.meridian.backend.service;
 import com.meridian.backend.model.OrderType;
 import com.meridian.backend.service.ExecutionCosts.Cost;
 import com.meridian.backend.service.ExecutionCosts.Day;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.InputStream;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -34,6 +40,54 @@ class ExecutionCostsTest {
             day(4, "107.10", "105.60", "105.90"), day(5, "106.40", "104.80", "105.10"),
             day(6, "99.40", "97.90", "98.30"), day(7, "99.10", "97.20", "97.60"),
             day(8, "98.80", "96.90", "98.40"), day(9, "99.60", "98.00", "99.20"));
+
+    /**
+     * The same file is read by the browser demo's own copy of this model
+     * ({@code meridian-frontend/src/demo/executionCost.test.js}), so the two cannot drift apart about
+     * what an order costs.
+     */
+    @TestFactory
+    List<DynamicTest> theSharedExamplesComeOutTheSameHere() throws Exception {
+        JsonNode examples;
+        try (InputStream file = getClass().getResourceAsStream("/execution-cost-examples.json")) {
+            examples = JsonMapper.builder().build().readTree(file);
+        }
+        List<DynamicTest> tests = new ArrayList<>();
+        for (JsonNode example : examples) {
+            tests.add(DynamicTest.dynamicTest(example.get("name").asString(), () -> {
+                List<Day> days = new ArrayList<>();
+                int offset = 0;
+                for (JsonNode bar : example.get("days")) {
+                    days.add(day(offset++, bar.get(0).asString(), bar.get(1).asString(), bar.get(2).asString()));
+                }
+                BigDecimal spread = ExecutionCosts.spreadFrom(days);
+                Double volatility = ExecutionCosts.volatilityFrom(days);
+                if (example.get("spread").isNull()) {
+                    assertThat(spread).isNull();
+                } else {
+                    assertThat(spread.doubleValue()).isCloseTo(example.get("spread").asDouble(), offset(1e-8));
+                }
+                if (example.get("volatility").isNull()) {
+                    assertThat(volatility).isNull();
+                } else {
+                    assertThat(volatility).isCloseTo(example.get("volatility").asDouble(), offset(1e-8));
+                }
+
+                Cost cost = ExecutionCosts.of(OrderType.valueOf(example.get("side").asString()),
+                        new BigDecimal(example.get("referencePrice").asString()),
+                        new BigDecimal(example.get("quantity").asString()), spread, volatility,
+                        example.get("volume").isNull() ? null : example.get("volume").asLong());
+
+                assertThat(cost.spreadCost()).isEqualByComparingTo(example.get("spreadCost").asString());
+                assertThat(cost.impactCost()).isEqualByComparingTo(example.get("impactCost").asString());
+                assertThat(cost.totalCost()).isEqualByComparingTo(example.get("totalCost").asString());
+                assertThat(cost.fillPrice()).isEqualByComparingTo(example.get("fillPrice").asString());
+                assertThat(cost.totalBps()).isEqualByComparingTo(example.get("totalBps").asString());
+                assertThat(cost.capped()).isEqualTo(example.get("capped").asBoolean());
+            }));
+        }
+        return tests;
+    }
 
     @Test
     void theSpreadMatchesAnIndependentImplementationOfCorwinAndSchultz() {

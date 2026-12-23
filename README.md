@@ -88,7 +88,7 @@ Sign up and you get a virtual account. From there:
 | **WebSocket fan-out** | a price update reaches **1,000 connected clients in about 20 ms** |
 | **Database outage** | `/api/health` answers 503 within 5 s; everything works again **2–4 s after MySQL returns**, with nobody signed out |
 | **History clean-up** | 300,000 one-minute prices (208 days) shrank to **about 12,000 rows in 12 s**, with no visible change to any chart |
-| **Tests** | **385 backend (JUnit) + 336 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
+| **Tests** | **385 backend (JUnit) + 348 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
 
 The load numbers come from one 8-core Mac running the load generator, the backend and MySQL together, so treat them as a floor, not production sizing. The scripts and method are in [`scripts/load-test`](scripts/load-test/README.md).
 
@@ -98,6 +98,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 |---|---|
 | 📈 **Stocks and crypto** | Search any ticker, add it to your watchlist, and see live prices, today's change and a sparkline for each. |
 | 🧾 **Real order types** | Market, limit, stop-loss and trailing stop (the stop follows the price up by a set percentage). Set a take-profit and a stop-loss together: whichever fills first cancels the other, and a buy can carry both. Pending orders can be edited or cancelled, and each order can carry a note. Order history reads like a bank statement, grouped by Today, Yesterday and date. |
+| 💸 **Execution costs that are real** | A market order does not fill at the price on the screen. It crosses half the bid-ask spread, estimated from the stock's own daily high-low range by Corwin and Schultz's method, and pays the impact of its own size by the square-root law. The order ticket shows what that will cost before you place it, the history shows what it cost, and a limit order pays neither, because resting in the book is how the spread is earned. |
 | 🌅 **The sky over New York** | Home shows the sky as it is in New York right now, with the sun crossing it and the trading session marked on its path. It says how long until the market opens or closes, in your own time, and when an order placed now would fill. |
 | 🔁 **Recurring buys** | Buy a fixed amount daily, weekly or monthly. A buy that falls due while the market is closed waits for the open. |
 | 🕰️ **Exchange hours** | 09:30–16:00 New York time, early closes and holidays worked out by rule for any year. A market order placed while the market is closed is queued and fills at the open. Crypto never closes. |
@@ -192,6 +193,7 @@ A paper-trading app is still a ledger, and a race in money code doesn't crash; i
 - **Real-MySQL tests in CI.** `MySqlConcurrencyTest` fires simultaneous orders from one account at a real MySQL 8.4, because the in-memory H2 used by the other tests can't show the bug.
 - **Reservations, not hopes.** A pending limit buy holds its money and commission; a queued market buy holds the last price plus a 10% cushion and is rejected (never overdrawn) if the stock opens beyond it.
 - **No trading on old prices.** Market orders, recurring buys and conversions refuse to run on a stale price or exchange rate (HTTP 503 with the reason).
+- **Execution costs modelled from published work, and checked against an independent implementation.** The spread estimator is Corwin and Schultz (2012) and the volatility that feeds the impact model is what is left in the same high-low ranges once the spread is out of them. Both are checked against `financetoolkit`, a Python package generated from the papers, on a series with overnight gaps: they agree to six figures. [Eight shared examples](meridian-backend/src/test/resources/execution-cost-examples.json) are run by the Java tests and by the browser demo's own copy of the model, so the two cannot drift apart.
 
 ## Security
 
@@ -484,6 +486,8 @@ docker-compose.yml   the full stack (MySQL, backend, nginx)
 | **Time-weighted return for "you vs the market"** | A simple percentage would count a deposit as a gain. Chaining snapshot growth between cash flows measures only what the investments did. |
 | **A linked pair reserves its shares once** | Reserving them for each half would need twice the shares; reserving for neither would let the same shares be sold elsewhere. So a pair holds one reservation, and both halves always close in the same transaction, under the portfolio lock. |
 | **Risk figures wait for 20 days of returns** | A yearly volatility or Sharpe ratio from a handful of days is mostly luck, so until then the app says how many days it has instead of showing a number. Only consecutive trading days count: weekends would water the volatility down, and a gap while the server was off is not one day's move. |
+| **Execution costs estimated from the stock's own days, not invented** | Meridian's feed gives no bid, ask or depth, so the cost of a trade has to be inferred. Corwin and Schultz's spread estimator and the square-root impact law both take inputs the feed already reports — the day's high, low and volume — rather than a number chosen to look plausible, and each estimate says in plain words which inputs it had. A limit order pays nothing, which is the real microstructure: a resting order earns the spread. |
+| **A daily bar table instead of reading the ranges off the tick history** | Polling records the last traded price every few minutes, and the highest sample is not the day's high — which is the whole point, since the day's high is a trade at the ask. Both providers report the real range with every quote, so it is kept as it arrives, in the same provider call as the price. |
 | **Thin old history instead of deleting it** | Charts keep their shape for any range while the two biggest tables stay small. |
 
 ## Changing the database
@@ -498,6 +502,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 - The risk checks know stocks from crypto but not a fund from a single company, so an index fund counts as one holding. Their limits are rules of thumb.
 - The UK capital gains report is an estimate for practice trades, not tax advice. It assumes a UK resident holding outside an ISA, leaves out losses brought forward and dividend tax, and treats funds like shares, though gains on many US funds (SPY among them) are taxed as income. The allowance and rates are written in `TaxYear.java` and need a new line each April; a year without one shows its gains but no tax. Trades made before December 2026 have no exchange rate saved, so they use the latest one and the page says so.
 - Load numbers come from one laptop. WebSocket sessions live in the memory of one backend, so running several backends behind a load balancer would need shared messaging first.
+- The execution costs are estimates from the stock's own history, not quotes. Corwin and Schultz's estimator is known to read high on very liquid names, Finnhub's quote carries no volume so the size term is left out for tickers priced from it, and the whole estimate is capped at 5% of the price so a wild input cannot produce a wild fill. A ticker with no daily bars yet fills at the last traded price, as before.
 - Prices come from a single provider at a time (see "When the database or the price provider is down" for what happens when it fails).
 
 ## Project status

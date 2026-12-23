@@ -69,12 +69,16 @@ describe("trading", () => {
     }
   });
 
-  it("fills a market order straight away while open, for the price and commission", () => {
+  it("fills a market order straight away while open, above the screen price by what execution costs", () => {
     const { x } = exchangeAt(OPEN);
     const before = x.portfolio().cashBalance;
     const filled = x.place(order("KO", "BUY", 3));
-    expect(filled).toMatchObject({ status: "FILLED", price: priceAt("KO", OPEN), feeAmount: 1 });
-    expect(x.portfolio().cashBalance).toBeCloseTo(before - 3 * filled.price - 1, 2);
+    expect(filled).toMatchObject({ status: "FILLED", referencePrice: priceAt("KO", OPEN), feeAmount: 1 });
+    // A buy crosses the spread and moves the market by its own size, so it never fills at the screen price.
+    expect(filled.price).toBeGreaterThan(filled.referencePrice);
+    expect(filled.price).toBeCloseTo(filled.referencePrice + filled.spreadCost + filled.impactCost, 4);
+    // The fill price carries four decimals; the cash balance is kept in cents.
+    expect(x.portfolio().cashBalance).toBeCloseTo(before - 3 * filled.price - 1, 1);
     balances(x);
   });
 

@@ -10,6 +10,21 @@ import OrderNoteModal from "./OrderNoteModal";
 
 const ACTION = "inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-panel-2 transition-colors align-middle";
 
+// What the market charged this order on top of the price on the screen. Null on a limit order, which
+// rests in the book and so earns the spread, and on orders filled before this was measured.
+function executionCost(order) {
+  if (order.referencePrice == null || order.price == null) return null;
+  const perShare = (order.spreadCost ?? 0) + (order.impactCost ?? 0);
+  return perShare === 0 ? null : perShare * order.quantity;
+}
+
+function costTitle(order) {
+  const spread = (order.spreadCost ?? 0).toFixed(4);
+  const impact = (order.impactCost ?? 0).toFixed(4);
+  return `Filled at ${order.price.toFixed(4)} against ${order.referencePrice.toFixed(4)} on the screen: `
+    + `${spread} a share of spread and ${impact} a share of impact`;
+}
+
 // A pending order has no fill price yet: show the price it waits for instead.
 function PendingPrice({ order }) {
   if (order.status !== "PENDING") return "—";
@@ -112,6 +127,14 @@ function OrderRow({ order: o, actions }) {
             {STATUS_WORDS[o.status] ?? o.status}
           </span>
           {o.feeAmount != null && <> &middot; <span className="whitespace-nowrap">fee {o.feeAmount.toFixed(2)}</span></>}
+          {executionCost(o) != null && (
+            <>
+              {" "}&middot;{" "}
+              <span className="whitespace-nowrap" title={costTitle(o)}>
+                spread and impact {executionCost(o).toFixed(2)}
+              </span>
+            </>
+          )}
         </div>
         {o.status === "PENDING" && exitNote(o) && <div className="text-[13px] text-dim">{exitNote(o)}</div>}
         {o.note && (

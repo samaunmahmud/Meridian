@@ -2,6 +2,7 @@
 // Everything shown is worked out from the orders and transactions below, so the pages can't disagree.
 import { newYorkTime } from "../lib/marketDay";
 import { addDays, isTradingDay, lastTraded, marketStatus, nextTradingDay, opensAt, closesAt, previousClose } from "./calendar";
+import { demoEstimate } from "./executionCost";
 import { priceAt, TICKERS } from "./prices";
 import { taxReport } from "./tax";
 
@@ -87,7 +88,12 @@ export function createExchange(clock = Date.now) {
   const reserved = (currency) => round(total(pending().filter((o) => (o.settlementCurrency ?? "USD") === currency), (o) => o.held ?? 0));
   const available = (currency) => round(wallets[currency] - reserved(currency));
 
-  function fill(order, price, at) {
+  /** What a market order of this size actually costs, given the ticker's own trading days. */
+  function costOf(symbol, type, quantity, price, at) {
+    return demoEstimate(symbol, type, quantity, at, price);
+  }
+
+  function fill(order, price, at, cost = null) {
     const currency = order.settlementCurrency ?? "USD";
     const notional = price * order.quantity;
     const fee = commission(notional);
@@ -104,6 +110,9 @@ export function createExchange(clock = Date.now) {
     if (!buying && (owned?.quantity ?? 0) < order.quantity) throw new Refused(`You have ${owned?.quantity ?? 0} ${order.symbol} to sell`);
     Object.assign(order, {
       status: "FILLED", price, feeAmount: fee, executedAt: isoAt(at),
+      referencePrice: cost?.referencePrice ?? null,
+      spreadCost: cost?.spreadCost ?? null,
+      impactCost: cost?.impactCost ?? null,
       realizedPnL: buying ? null : round((price - owned.avgCost) * order.quantity),
       settlementAmount: currency === "USD" ? null : round((buying ? notional + fee : notional - fee) / rate),
     });
@@ -124,7 +133,8 @@ export function createExchange(clock = Date.now) {
     const order = {
       id: id(), symbol: null, type: null, kind: "MARKET", status: "PENDING", quantity: 0, limitPrice: null, stopPrice: null, price: null, feeAmount: null,
       createdAt: isoAt(at), executedAt: null, realizedPnL: null, rejectionReason: null, settlementCurrency: null, settlementAmount: null, trailPercent: null,
-      note: null, linkedOrderId: null, takeProfitPrice: null, stopLossPrice: null, ...fields,
+      note: null, linkedOrderId: null, takeProfitPrice: null, stopLossPrice: null,
+      referencePrice: null, spreadCost: null, impactCost: null, ...fields,
     };
     orders.push(order);
     return order;
@@ -166,7 +176,10 @@ export function createExchange(clock = Date.now) {
     if (kind === "MARKET" && isOpen(symbol, now)) {
       const order = add(fields, now);
       try {
-        fill(order, price, now);
+        // A market order crosses the spread and moves the market by its own size; both are estimated
+        // from this ticker's own days, exactly as the server does it (see executionCost.js).
+        const cost = costOf(symbol, type, quantity, price, now);
+        fill(order, cost.estimatedFill, now, cost);
       } catch (error) {
         orders.splice(orders.indexOf(order), 1);
         throw error;
@@ -200,7 +213,10 @@ export function createExchange(clock = Date.now) {
       if (!isDue(order, price)) continue;
       const { id: orderId, symbol, type, quantity } = order;
       try {
-        fill(order, price, now);
+        // A limit order rests in the book at its own price, so it pays no spread. A stop, once it
+        // triggers, is a market order and pays what one costs.
+        const cost = order.kind === "LIMIT" ? null : costOf(symbol, type, quantity, price, now);
+        fill(order, cost ? cost.estimatedFill : price, now, cost);
         tell({ kind: "ORDER_FILLED", orderId, symbol, type, quantity, price, executedAt: order.executedAt });
       } catch (error) {
         Object.assign(order, { status: "REJECTED", held: 0, rejectionReason: error.message });
@@ -441,6 +457,11 @@ export function createExchange(clock = Date.now) {
     tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions,
     subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
     status: () => ({ stocks: marketStatus(clock()), crypto: { open: true, nextOpen: null, nextClose: null } }),
+    executionCost: (symbol, side, quantity) => {
+      const now = clock();
+      const { symbol: known } = ticker(symbol);
+      return demoEstimate(known, side, Number(quantity), now, priceAt(known, now));
+    },
     orders: () => orders.map(shown).reverse(),
     place: (request) => shown(place(request)),
     replace(orderId, terms) {
