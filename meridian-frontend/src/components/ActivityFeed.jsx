@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getTransactions } from "../lib/api";
 import { formatMoney } from "../lib/formatMoney";
+import BooksPanel from "./BooksPanel";
 import Icon from "./Icon";
 import Skeleton from "./Skeleton";
 
@@ -179,6 +180,7 @@ export default function ActivityFeed({ refreshKey }) {
         {transactions && (
           <div className="space-y-4">
             <MonthSummary transactions={transactions} />
+            <BooksPanel refreshKey={refreshKey} />
             <button
               type="button"
               disabled={transactions.length === 0}

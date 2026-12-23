@@ -7,12 +7,13 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface PortfolioRepository extends JpaRepository<Portfolio, Long> {
 
     @Query("select p.id from Portfolio p")
-    java.util.List<Long> findAllIds();
+    List<Long> findAllIds();
 
     Optional<Portfolio> findByUserId(Long userId);
 
@@ -29,4 +30,7 @@ public interface PortfolioRepository extends JpaRepository<Portfolio, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Portfolio p where p.id = :id")
     Optional<Portfolio> findByIdForUpdate(@Param("id") Long id);
+
+    @Query("select p.id from Portfolio p order by p.id")
+    List<Long> findAllIds();
 }

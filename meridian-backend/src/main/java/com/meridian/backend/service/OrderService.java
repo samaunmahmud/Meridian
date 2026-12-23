@@ -61,6 +61,7 @@ public class OrderService {
         if (request.quantity() == null || request.quantity().compareTo(BigDecimal.ZERO) <= 0) {
             throw new InvalidRequestException("Quantity must be greater than zero");
         }
+        Amounts.requireStorable(request.quantity(), "A quantity");
 
         Ticker ticker = tickerRepository.findBySymbol(request.symbol())
                 .orElseThrow(() -> new TickerNotFoundException(request.symbol()));
@@ -126,6 +127,7 @@ public class OrderService {
         if (request.quantity() == null || request.quantity().signum() <= 0) {
             throw new InvalidRequestException("Quantity must be greater than zero");
         }
+        Amounts.requireStorable(request.quantity(), "A quantity");
 
         reservations.release(old);
         old.setStatus(OrderStatus.CANCELLED);

@@ -288,6 +288,10 @@ export function cancelOrder(id) {
   return apiFetch(`/orders/${id}`, { method: "DELETE" });
 }
 
+export function checkBooks() {
+  return apiFetch("/portfolio/books");
+}
+
 export function getTransactions() {
   return apiFetch("/portfolio/transactions");
 }

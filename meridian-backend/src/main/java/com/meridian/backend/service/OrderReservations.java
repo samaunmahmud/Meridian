@@ -45,7 +45,7 @@ class OrderReservations {
      * Returns the amount held, in that wallet's currency.
      */
     BigDecimal holdCash(Portfolio portfolio, BigDecimal price, BigDecimal quantity, SupportedCurrency settlement) {
-        BigDecimal notional = price.multiply(quantity);
+        BigDecimal notional = Amounts.valueOf(price, quantity); // as the fill will work it out
         BigDecimal totalUsd = notional.add(feeService.commissionFor(notional));
         if (settlement == SupportedCurrency.USD) {
             BigDecimal reservedAmount = totalUsd;
@@ -83,16 +83,20 @@ class OrderReservations {
         holdingRepository.save(holding);
     }
 
+    /** Money a waiting buy holds, in its settlement currency. */
+    static BigDecimal heldBy(Order order) {
+        // Orders placed before reservedAmount existed only held price * quantity.
+        return order.getReservedAmount() != null
+                ? order.getReservedAmount()
+                : order.getLimitPrice().multiply(order.getQuantity());
+    }
+
     void release(Order order) {
         Portfolio portfolio = order.getPortfolio();
         if (order.getType() == OrderType.BUY) {
             SupportedCurrency currency = TradeExecutor.settlementOf(order);
             if (currency == SupportedCurrency.USD) {
-                // Orders placed before reservedAmount existed only held price * quantity.
-                BigDecimal held = order.getReservedAmount() != null
-                        ? order.getReservedAmount()
-                        : order.getLimitPrice().multiply(order.getQuantity());
-                portfolio.setReservedCash(portfolio.getReservedCash().subtract(held).max(BigDecimal.ZERO));
+                portfolio.setReservedCash(portfolio.getReservedCash().subtract(heldBy(order)).max(BigDecimal.ZERO));
                 portfolioRepository.save(portfolio);
             } else {
                 walletService.release(portfolio, currency, order.getReservedAmount());

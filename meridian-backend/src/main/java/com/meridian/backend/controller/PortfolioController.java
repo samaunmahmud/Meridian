@@ -1,6 +1,7 @@
 package com.meridian.backend.controller;
 
 import com.meridian.backend.dto.BenchmarkResponse;
+import com.meridian.backend.dto.BooksCheckResponse;
 import com.meridian.backend.dto.DepositRequest;
 import com.meridian.backend.dto.OrderRequest;
 import com.meridian.backend.dto.OrderNoteRequest;
@@ -16,6 +17,7 @@ import com.meridian.backend.dto.TransactionResponse;
 import com.meridian.backend.dto.WithdrawRequest;
 import com.meridian.backend.model.User;
 import com.meridian.backend.service.BenchmarkService;
+import com.meridian.backend.service.BooksCheck;
 import com.meridian.backend.service.IdempotencyService;
 import com.meridian.backend.service.PerformanceService;
 import com.meridian.backend.service.PortfolioService;
@@ -38,10 +40,11 @@ public class PortfolioController {
     private final RebalanceService rebalanceService;
     private final RiskService riskService;
     private final IdempotencyService idempotency;
+    private final BooksCheck booksCheck;
 
     public PortfolioController(PortfolioService portfolioService, OrderService orderService, PerformanceService performanceService,
                                BenchmarkService benchmarkService, RebalanceService rebalanceService,
-                               RiskService riskService, IdempotencyService idempotency) {
+                               RiskService riskService, IdempotencyService idempotency, BooksCheck booksCheck) {
         this.portfolioService = portfolioService;
         this.orderService = orderService;
         this.performanceService = performanceService;
@@ -49,6 +52,7 @@ public class PortfolioController {
         this.rebalanceService = rebalanceService;
         this.riskService = riskService;
         this.idempotency = idempotency;
+        this.booksCheck = booksCheck;
     }
 
     @GetMapping("/portfolio")
@@ -105,6 +109,12 @@ public class PortfolioController {
                                        @RequestHeader(name = "Idempotency-Key", required = false) String key) {
         return idempotency.once(user, key, "portfolio withdraw", request, TransactionResponse.class,
                 () -> portfolioService.withdraw(request.amount(), user));
+    }
+
+    // Whether every balance equals what its history adds up to.
+    @GetMapping("/portfolio/books")
+    public BooksCheckResponse checkBooks(@AuthenticationPrincipal User user) {
+        return booksCheck.check(user);
     }
 
     @GetMapping("/portfolio/transactions")
