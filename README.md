@@ -88,7 +88,7 @@ Sign up and you get a virtual account. From there:
 | **WebSocket fan-out** | a price update reaches **1,000 connected clients in about 20 ms** |
 | **Database outage** | `/api/health` answers 503 within 5 s; everything works again **2–4 s after MySQL returns**, with nobody signed out |
 | **History clean-up** | 300,000 one-minute prices (208 days) shrank to **about 12,000 rows in 12 s**, with no visible change to any chart |
-| **Tests** | **380 backend (JUnit) + 336 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
+| **Tests** | **385 backend (JUnit) + 336 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
 
 The load numbers come from one 8-core Mac running the load generator, the backend and MySQL together, so treat them as a floor, not production sizing. The scripts and method are in [`scripts/load-test`](scripts/load-test/README.md).
 
@@ -429,6 +429,7 @@ cd meridian-frontend && npm test && npm run build
 ```
 
 - **Accessibility.** axe-core runs on every form panel, modal and the login page, and `src/lib/contrast.test.js` reads the colour tokens in `src/index.css` and fails if any text colour drops under 4.5:1 (or a form-field border under 3:1) in either theme.
+- **Architecture.** `ArchitectureTest` fails the build if a controller reaches into the database, a lower layer calls a higher one, a balance is stored as a `double`, or the tax arithmetic starts to depend on Spring.
 - **JDK 21.** Run the backend tests on JDK 21, which is what the project targets and CI uses. On JDK 25 seven tests that use Mockito fail with "Mockito cannot mock this class".
 - **Real MySQL.** Some tests need a real MySQL server and skip themselves otherwise. CI runs them against a MySQL 8.4 service; locally:
 
