@@ -63,6 +63,19 @@ public class Order {
     @Column(name = "reserved_amount", precision = 14, scale = 4)
     private BigDecimal reservedAmount;
 
+    // What the screen showed when a market order was placed, and the two parts of the gap between
+    // that and the price it filled at: half the spread it crossed, and the impact of its own size.
+    // Null on limit orders, which rest in the book and so earn the spread rather than paying it, and
+    // on orders filled before the execution model existed.
+    @Column(name = "reference_price", precision = 14, scale = 4)
+    private BigDecimal referencePrice;
+
+    @Column(name = "spread_cost", precision = 14, scale = 4)
+    private BigDecimal spreadCost;
+
+    @Column(name = "impact_cost", precision = 14, scale = 4)
+    private BigDecimal impactCost;
+
     @Column(name = "rejection_reason")
     private String rejectionReason;
 
@@ -258,6 +271,25 @@ public class Order {
 
     public BigDecimal getStopLossPrice() {
         return stopLossPrice;
+    }
+
+    public BigDecimal getReferencePrice() {
+        return referencePrice;
+    }
+
+    public BigDecimal getSpreadCost() {
+        return spreadCost;
+    }
+
+    public BigDecimal getImpactCost() {
+        return impactCost;
+    }
+
+    /** Set together: the three are one measurement of the same fill. */
+    public void setExecutionCost(BigDecimal referencePrice, BigDecimal spreadCost, BigDecimal impactCost) {
+        this.referencePrice = referencePrice;
+        this.spreadCost = spreadCost;
+        this.impactCost = impactCost;
     }
 
     public void setExits(BigDecimal takeProfitPrice, BigDecimal stopLossPrice) {

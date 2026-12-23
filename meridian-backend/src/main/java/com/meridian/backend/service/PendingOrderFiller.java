@@ -41,6 +41,7 @@ public class PendingOrderFiller {
     private final OrderRepository orderRepository;
     private final MarketCalendar marketCalendar;
     private final OrderReservations reservations;
+    private final ExecutionModel executionModel;
     private final TradeExecutor executor;
     private final OrderPlacement placement;
     private final PriceWebSocketHandler priceWebSocketHandler;
@@ -55,6 +56,7 @@ public class PendingOrderFiller {
                               OrderRepository orderRepository,
                               MarketCalendar marketCalendar,
                               OrderReservations reservations,
+                              ExecutionModel executionModel,
                               TradeExecutor executor,
                               OrderPlacement placement,
                               PriceWebSocketHandler priceWebSocketHandler,
@@ -66,6 +68,7 @@ public class PendingOrderFiller {
         this.orderRepository = orderRepository;
         this.marketCalendar = marketCalendar;
         this.reservations = reservations;
+        this.executionModel = executionModel;
         this.executor = executor;
         this.placement = placement;
         this.priceWebSocketHandler = priceWebSocketHandler;
@@ -138,7 +141,17 @@ public class PendingOrderFiller {
             return null;
         }
 
-        fillPendingOrder(order, currentPrice);
+        // A limit order rests in the book at its own price, so it pays no spread. A stop, once it
+        // triggers, is a market order and pays what one costs — which is the whole point of the
+        // warning that a stop does not guarantee the stop price.
+        BigDecimal fillPrice = currentPrice;
+        if (order.getKind() != OrderKind.LIMIT) {
+            ExecutionCosts.Cost cost = executionModel.costOf(order.getTicker(), order.getType(),
+                    order.getQuantity(), currentPrice);
+            fillPrice = cost.fillPrice();
+            order.setExecutionCost(cost.referencePrice(), cost.spreadCost(), cost.impactCost());
+        }
+        fillPendingOrder(order, fillPrice);
         String kindWords = switch (order.getKind()) {
             case MARKET -> "queued market order";
             case LIMIT -> "limit order";
