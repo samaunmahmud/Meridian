@@ -10,7 +10,7 @@ import com.meridian.backend.model.OrderKind;
 import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import com.meridian.backend.service.RebalanceService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,10 +24,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class RebalanceTest extends IntegrationTestBase {
 
     @Autowired RebalanceService rebalanceService;
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
 
     private void buy(User user, Ticker t, String qty) {
-        portfolioService.placeOrder(new OrderRequest(t.getSymbol(), OrderType.BUY, OrderKind.MARKET, new BigDecimal(qty), null, null), user);
+        orderService.placeOrder(new OrderRequest(t.getSymbol(), OrderType.BUY, OrderKind.MARKET, new BigDecimal(qty), null, null), user);
     }
 
     private RebalanceResponse set(User user, Object... symbolPercentPairs) {
@@ -102,7 +102,7 @@ class RebalanceTest extends IntegrationTestBase {
         Ticker dropped = newTicker("20.00");
         buy(user, kept, "10");
         buy(user, dropped, "10");
-        portfolioService.placeOrder(new OrderRequest(dropped.getSymbol(), OrderType.SELL, OrderKind.LIMIT,
+        orderService.placeOrder(new OrderRequest(dropped.getSymbol(), OrderType.SELL, OrderKind.LIMIT,
                 new BigDecimal("3"), new BigDecimal("999"), null), user); // 3 shares held for this order
 
         RebalanceResponse plan = set(user, kept.getSymbol(), "1");

@@ -21,7 +21,7 @@ import com.meridian.backend.repository.DividendRepository;
 import com.meridian.backend.repository.TransactionRepository;
 import com.meridian.backend.service.DividendService;
 import com.meridian.backend.service.PerformanceService;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -44,7 +44,7 @@ class DividendTest extends IntegrationTestBase {
 
     @MockitoBean MarketDataProvider provider;
     @Autowired DividendService dividendService;
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
     @Autowired PerformanceService performanceService;
     @Autowired DividendRepository dividendRepository;
     @Autowired DividendPaymentRepository paymentRepository;
@@ -60,7 +60,7 @@ class DividendTest extends IntegrationTestBase {
 
     /** A filled market order, moved to have happened at `at`. */
     private void trade(User user, Ticker t, OrderType type, String qty, Instant at) {
-        OrderResponse placed = portfolioService.placeOrder(
+        OrderResponse placed = orderService.placeOrder(
                 new OrderRequest(t.getSymbol(), type, OrderKind.MARKET, new BigDecimal(qty), null, null), user);
         Order order = orderRepository.findById(placed.id()).orElseThrow();
         order.setExecutedAt(at);

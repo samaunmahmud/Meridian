@@ -12,7 +12,8 @@ import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.Portfolio;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
+import com.meridian.backend.service.PendingOrderFiller;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -24,7 +25,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PendingOrderTest extends IntegrationTestBase {
 
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
+    @Autowired PendingOrderFiller pendingOrderFiller;
 
     private OrderRequest limitBuy(Ticker t, String qty, String limit) {
         return new OrderRequest(t.getSymbol(), OrderType.BUY, OrderKind.LIMIT, new BigDecimal(qty), new BigDecimal(limit), null);
@@ -44,7 +46,7 @@ class PendingOrderTest extends IntegrationTestBase {
         Ticker ticker = newTicker("100.00");
 
         // 10 x $100 = $1,000 for the shares alone, plus a $2.50 commission: not affordable.
-        assertThatThrownBy(() -> portfolioService.placeOrder(limitBuy(ticker, "10", "100.00"), user))
+        assertThatThrownBy(() -> orderService.placeOrder(limitBuy(ticker, "10", "100.00"), user))
                 .isInstanceOf(InsufficientFundsException.class)
                 .hasMessageContaining("including fees");
         assertThat(portfolioOf(user).getReservedCash()).isEqualByComparingTo("0");
@@ -55,7 +57,7 @@ class PendingOrderTest extends IntegrationTestBase {
         User user = newUser("1000.00");
         Ticker ticker = newTicker("100.00");
 
-        portfolioService.placeOrder(limitBuy(ticker, "9", "100.00"), user);
+        orderService.placeOrder(limitBuy(ticker, "9", "100.00"), user);
 
         Portfolio portfolio = portfolioOf(user);
         assertThat(portfolio.getReservedCash()).isEqualByComparingTo("902.25"); // 900 + 0.25% commission
@@ -67,10 +69,10 @@ class PendingOrderTest extends IntegrationTestBase {
         // This is the "stuck order" scenario: all cash reserved, then the fill needs cost + fee.
         User user = newUser("902.25");
         Ticker ticker = newTicker("100.00");
-        OrderResponse placed = portfolioService.placeOrder(limitBuy(ticker, "9", "100.00"), user);
+        OrderResponse placed = orderService.placeOrder(limitBuy(ticker, "9", "100.00"), user);
         assertThat(portfolioOf(user).getAvailableCash()).isEqualByComparingTo("0.00");
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("100.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("100.00"));
 
         assertThat(reload(placed).getStatus()).isEqualTo(OrderStatus.FILLED);
         Portfolio portfolio = portfolioOf(user);
@@ -82,12 +84,12 @@ class PendingOrderTest extends IntegrationTestBase {
     void limitBuyFillsAtTheBetterPriceAndReleasesTheRestOfTheReservation() {
         User user = newUser("1000.00");
         Ticker ticker = newTicker("100.00");
-        OrderResponse placed = portfolioService.placeOrder(limitBuy(ticker, "9", "100.00"), user);
+        OrderResponse placed = orderService.placeOrder(limitBuy(ticker, "9", "100.00"), user);
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("105.00")); // above the limit: no fill
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("105.00")); // above the limit: no fill
         assertThat(reload(placed).getStatus()).isEqualTo(OrderStatus.PENDING);
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("95.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("95.00"));
 
         Order filled = reload(placed);
         assertThat(filled.getStatus()).isEqualTo(OrderStatus.FILLED);
@@ -102,9 +104,9 @@ class PendingOrderTest extends IntegrationTestBase {
     void cancellingReleasesTheWholeReservation() {
         User user = newUser("1000.00");
         Ticker ticker = newTicker("100.00");
-        OrderResponse placed = portfolioService.placeOrder(limitBuy(ticker, "9", "100.00"), user);
+        OrderResponse placed = orderService.placeOrder(limitBuy(ticker, "9", "100.00"), user);
 
-        portfolioService.cancelOrder(placed.id(), user);
+        orderService.cancelOrder(placed.id(), user);
 
         assertThat(portfolioOf(user).getReservedCash()).isEqualByComparingTo("0");
         assertThat(reload(placed).getStatus()).isEqualTo(OrderStatus.CANCELLED);
@@ -114,10 +116,10 @@ class PendingOrderTest extends IntegrationTestBase {
     void aCancelledOrderIsNeverFilledLater() {
         User user = newUser("1000.00");
         Ticker ticker = newTicker("100.00");
-        OrderResponse placed = portfolioService.placeOrder(limitBuy(ticker, "5", "100.00"), user);
-        portfolioService.cancelOrder(placed.id(), user);
+        OrderResponse placed = orderService.placeOrder(limitBuy(ticker, "5", "100.00"), user);
+        orderService.cancelOrder(placed.id(), user);
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("90.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("90.00"));
 
         assertThat(reload(placed).getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(portfolioOf(user).getCashBalance()).isEqualByComparingTo("1000.00");
@@ -139,9 +141,9 @@ class PendingOrderTest extends IntegrationTestBase {
 
         // User B has a normal order on the same ticker.
         User b = newUser("1000.00");
-        OrderResponse normal = portfolioService.placeOrder(limitBuy(ticker, "5", "100.00"), b);
+        OrderResponse normal = orderService.placeOrder(limitBuy(ticker, "5", "100.00"), b);
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("100.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("100.00"));
 
         assertThat(reload(normal).getStatus()).isEqualTo(OrderStatus.FILLED);
 
@@ -153,7 +155,7 @@ class PendingOrderTest extends IntegrationTestBase {
         assertThat(afterA.getCashBalance()).isEqualByComparingTo("1000.00"); // nothing was spent
 
         // ...and it is not retried: a second tick leaves everything as it is.
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("100.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("100.00"));
         assertThat(orderRepository.findById(legacy.getId()).orElseThrow().getStatus()).isEqualTo(OrderStatus.REJECTED);
     }
 
@@ -162,12 +164,12 @@ class PendingOrderTest extends IntegrationTestBase {
         User user = newUser("0.00");
         Ticker ticker = newTicker("100.00");
         holdingRepository.save(new Holding(portfolioOf(user), ticker, new BigDecimal("4"), new BigDecimal("70.00")));
-        OrderResponse placed = portfolioService.placeOrder(stopSell(ticker, "4", "90.00"), user);
+        OrderResponse placed = orderService.placeOrder(stopSell(ticker, "4", "90.00"), user);
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("95.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("95.00"));
         assertThat(reload(placed).getStatus()).isEqualTo(OrderStatus.PENDING);
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("89.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("89.00"));
 
         assertThat(reload(placed).getStatus()).isEqualTo(OrderStatus.FILLED);
         assertThat(portfolioOf(user).getCashBalance()).isEqualByComparingTo("355.00"); // 4 x 89 = 356 - $1.00 minimum fee
@@ -179,9 +181,9 @@ class PendingOrderTest extends IntegrationTestBase {
         User user = newUser("0.00");
         Ticker ticker = newTicker("100.00");
         holdingRepository.save(new Holding(portfolioOf(user), ticker, new BigDecimal("4"), new BigDecimal("70.00")));
-        portfolioService.placeOrder(stopSell(ticker, "4", "90.00"), user);
+        orderService.placeOrder(stopSell(ticker, "4", "90.00"), user);
 
-        assertThatThrownBy(() -> portfolioService.placeOrder(
+        assertThatThrownBy(() -> orderService.placeOrder(
                 new OrderRequest(ticker.getSymbol(), OrderType.SELL, OrderKind.MARKET, BigDecimal.ONE, null, null), user))
                 .isInstanceOf(InsufficientSharesException.class);
     }

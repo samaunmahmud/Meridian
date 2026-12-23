@@ -16,6 +16,7 @@ import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
 import com.meridian.backend.repository.PortfolioSnapshotRepository;
 import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import com.meridian.backend.service.RiskService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +40,7 @@ class RiskTest extends IntegrationTestBase {
 
     @Autowired RiskService riskService;
     @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
     @Autowired PortfolioSnapshotRepository snapshotRepository;
     @Autowired MarketCalendar marketCalendar;
 
@@ -198,7 +200,7 @@ class RiskTest extends IntegrationTestBase {
     }
 
     private void buy(User user, Ticker ticker, String quantity) {
-        portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.MARKET,
+        orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.MARKET,
                 new BigDecimal(quantity), null, null), user);
     }
 

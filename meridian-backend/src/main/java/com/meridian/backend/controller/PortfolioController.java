@@ -19,6 +19,7 @@ import com.meridian.backend.service.BenchmarkService;
 import com.meridian.backend.service.IdempotencyService;
 import com.meridian.backend.service.PerformanceService;
 import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import com.meridian.backend.service.RebalanceService;
 import com.meridian.backend.service.RiskService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -31,16 +32,18 @@ import java.util.List;
 public class PortfolioController {
 
     private final PortfolioService portfolioService;
+    private final OrderService orderService;
     private final PerformanceService performanceService;
     private final BenchmarkService benchmarkService;
     private final RebalanceService rebalanceService;
     private final RiskService riskService;
     private final IdempotencyService idempotency;
 
-    public PortfolioController(PortfolioService portfolioService, PerformanceService performanceService,
+    public PortfolioController(PortfolioService portfolioService, OrderService orderService, PerformanceService performanceService,
                                BenchmarkService benchmarkService, RebalanceService rebalanceService,
                                RiskService riskService, IdempotencyService idempotency) {
         this.portfolioService = portfolioService;
+        this.orderService = orderService;
         this.performanceService = performanceService;
         this.benchmarkService = benchmarkService;
         this.rebalanceService = rebalanceService;
@@ -113,17 +116,17 @@ public class PortfolioController {
     public OrderResponse placeOrder(@RequestBody OrderRequest request, @AuthenticationPrincipal User user,
                                     @RequestHeader(name = "Idempotency-Key", required = false) String key) {
         return idempotency.once(user, key, "place order", request, OrderResponse.class,
-                () -> portfolioService.placeOrder(request, user));
+                () -> orderService.placeOrder(request, user));
     }
 
     @GetMapping("/orders")
     public List<OrderResponse> getOrders(@AuthenticationPrincipal User user) {
-        return portfolioService.getOrderHistory(user);
+        return orderService.getOrderHistory(user);
     }
 
     @GetMapping("/orders/open")
     public List<OrderResponse> getOpenOrders(@AuthenticationPrincipal User user) {
-        return portfolioService.getOpenOrders(user);
+        return orderService.getOpenOrders(user);
     }
 
     // Replaces a pending order with one on the new terms; the response is the new order.
@@ -132,17 +135,17 @@ public class PortfolioController {
                                       @AuthenticationPrincipal User user,
                                       @RequestHeader(name = "Idempotency-Key", required = false) String key) {
         return idempotency.once(user, key, "replace order " + id, request, OrderResponse.class,
-                () -> portfolioService.replaceOrder(id, request, user));
+                () -> orderService.replaceOrder(id, request, user));
     }
 
     @PutMapping("/orders/{id}/note")
     public OrderResponse setNote(@PathVariable Long id, @RequestBody OrderNoteRequest request,
                                  @AuthenticationPrincipal User user) {
-        return portfolioService.setNote(id, request.note(), user);
+        return orderService.setNote(id, request.note(), user);
     }
 
     @DeleteMapping("/orders/{id}")
     public void cancelOrder(@PathVariable Long id, @AuthenticationPrincipal User user) {
-        portfolioService.cancelOrder(id, user);
+        orderService.cancelOrder(id, user);
     }
 }
