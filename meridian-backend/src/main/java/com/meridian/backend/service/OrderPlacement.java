@@ -59,6 +59,7 @@ class OrderPlacement {
                 : executor.sell(portfolio, ticker, quantity, currentPrice, order.getId(), settlement);
 
         order.setFeeAmount(execution.fee());
+        order.setUsdPerGbp(execution.usdPerGbp());
         if (settlement != SupportedCurrency.USD) {
             order.setSettlementCurrency(settlement);
             order.setSettlementAmount(execution.settlementAmount());

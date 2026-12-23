@@ -1,0 +1,56 @@
+[
+  {
+    "name": "HS284 example 2: sold, and some bought back 12 days later",
+    "source": "https://www.gov.uk/government/publications/shares-and-capital-gains-tax-hs284-self-assessment-helpsheet/hs284-shares-and-capital-gains-tax-2026",
+    "note": "The helpsheet gives the figures for the 500 bought back. The holding's cost isn't given, so 9500 is ours.",
+    "trades": [["BUY", "2025-01-10", 9500, 9500], ["SELL", "2025-08-30", 4000, 6000], ["BUY", "2025-09-11", 500, 850]],
+    "disposals": [{ "date": "2025-08-30", "gain": 1650, "matches": [["THIRTY_DAYS", 500, 850], ["POOL", 3500, 3500]] }],
+    "pool": [6000, 6000]
+  },
+  {
+    "name": "CG51560 example 1: bought back on the 30th day",
+    "source": "https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg51560",
+    "note": "The manual gives dates and shares. The amounts are ours.",
+    "trades": [["BUY", "2010-01-04", 1000, 2000], ["SELL", "2011-07-01", 1000, 1500], ["BUY", "2011-07-31", 1000, 1400]],
+    "disposals": [{ "date": "2011-07-01", "gain": 100, "matches": [["THIRTY_DAYS", 1000, 1400]] }],
+    "pool": [1000, 2000]
+  },
+  {
+    "name": "CG51560 example 2: only part bought back",
+    "source": "https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg51560",
+    "note": "The manual gives dates and shares. The amounts are ours.",
+    "trades": [["BUY", "2010-01-04", 2500, 5000], ["SELL", "2012-03-27", 1700, 5100], ["BUY", "2012-03-30", 500, 1450]],
+    "disposals": [{ "date": "2012-03-27", "gain": 1250, "matches": [["THIRTY_DAYS", 500, 1450], ["POOL", 1200, 2400]] }],
+    "pool": [1300, 2600]
+  },
+  {
+    "name": "CG51560 example 3: bought back on the 31st day, which is too late",
+    "source": "https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg51560",
+    "note": "The manual gives dates and shares. The amounts are ours.",
+    "trades": [["BUY", "2008-05-01", 10000, 10000], ["SELL", "2009-02-28", 2000, 3000], ["BUY", "2009-03-31", 3000, 5000]],
+    "disposals": [{ "date": "2009-02-28", "gain": 1000, "matches": [["POOL", 2000, 2000]] }],
+    "pool": [11000, 13000]
+  },
+  {
+    "name": "CRYPTO22255: the 30-day rule, then the pool",
+    "source": "https://www.gov.uk/hmrc-internal-manuals/cryptoassets-manual/crypto22255",
+    "trades": [["BUY", "2025-01-10", 14000, 200000], ["SELL", "2025-08-30", 4000, 160000], ["BUY", "2025-09-11", 500, 17500]],
+    "disposals": [{ "date": "2025-08-30", "gain": 92500, "matches": [["THIRTY_DAYS", 500, 17500], ["POOL", 3500, 50000]] }],
+    "pool": [10500, 150000]
+  },
+  {
+    "name": "CRYPTO22256: all three rules, with two sales wanting the same purchase",
+    "source": "https://www.gov.uk/hmrc-internal-manuals/cryptoassets-manual/crypto22256",
+    "note": "HMRC rounds the last cost up to 313637, giving a loss of 163637. To the penny it is 313636.36.",
+    "trades": [
+      ["BUY", "2025-01-10", 100000, 300000], ["BUY", "2025-07-31", 10000, 45000], ["SELL", "2025-07-31", 30000, 150000],
+      ["SELL", "2025-08-05", 20000, 100000], ["BUY", "2025-08-06", 50000, 225000], ["SELL", "2025-08-07", 100000, 150000]
+    ],
+    "disposals": [
+      { "date": "2025-07-31", "gain": 15000, "matches": [["SAME_DAY", 10000, 45000], ["THIRTY_DAYS", 20000, 90000]] },
+      { "date": "2025-08-05", "gain": 10000, "matches": [["THIRTY_DAYS", 20000, 90000]] },
+      { "date": "2025-08-07", "gain": -163636.36, "matches": [["POOL", 100000, 313636.36]] }
+    ],
+    "pool": [10000, 31363.64]
+  }
+]

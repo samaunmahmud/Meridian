@@ -47,9 +47,8 @@ class TradeExecutor {
         this.fxRateService = fxRateService;
     }
 
-    // Bundles the two things a sell needs to report back that a buy doesn't:
-    // realized P&L and the commission charged.
-    record TradeExecution(BigDecimal realizedPnL, BigDecimal fee, BigDecimal settlementAmount) {
+    // What the order should remember about its fill. realizedPnL is null for a buy, usdPerGbp when no recent rate is known.
+    record TradeExecution(BigDecimal realizedPnL, BigDecimal fee, BigDecimal settlementAmount, BigDecimal usdPerGbp) {
     }
 
     // USD trades settle from the portfolio's cash, checked against availableCash
@@ -120,7 +119,7 @@ class TradeExecutor {
             holdingRepository.save(holding);
         }
 
-        return new TradeExecution(null, fee, settled); // buys never realize a gain/loss
+        return new TradeExecution(null, fee, settled, fxRateService.recentUsdPerGbp()); // buys never realize a gain/loss
     }
 
     // Checked against availableQuantity (not raw quantity) so a MARKET sell
@@ -191,7 +190,7 @@ class TradeExecutor {
             holdingRepository.save(holding);
         }
 
-        return new TradeExecution(realizedPnL, fee, settled);
+        return new TradeExecution(realizedPnL, fee, settled, fxRateService.recentUsdPerGbp());
     }
 
     // USD received for 1 unit of `currency` after the exchange spread — the

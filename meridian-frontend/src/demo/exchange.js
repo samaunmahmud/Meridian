@@ -3,6 +3,7 @@
 import { newYorkTime } from "../lib/marketDay";
 import { addDays, isTradingDay, lastTraded, marketStatus, nextTradingDay, opensAt, closesAt, previousClose } from "./calendar";
 import { priceAt, TICKERS } from "./prices";
+import { taxReport } from "./tax";
 
 const DAY = 24 * 60 * 60 * 1000;
 const START_CASH = 10000;
@@ -223,6 +224,16 @@ export function createExchange(clock = Date.now) {
     return { balanced: differences.length === 0, entriesChecked: transactions.length + orders.filter((o) => o.status === "FILLED").length, differences, checkedAt: isoAt(clock()) };
   }
 
+  function tax(year) {
+    const filled = orders.filter((o) => o.status === "FILLED").map((o) => ({
+      symbol: o.symbol, name: ticker(o.symbol).name, buy: o.type === "BUY", at: Date.parse(o.executedAt), quantity: o.quantity,
+      value: (o.price * o.quantity) / USD_PER.GBP, fee: o.feeAmount / USD_PER.GBP,
+    }));
+    const report = taxReport(filled, clock(), year);
+    if (!report) throw new Refused(`There are no trades in ${year}`);
+    return report;
+  }
+
   function portfolio() {
     const now = clock();
     const holdings = [...positions()].map(([symbol, { quantity, avgCost }]) => {
@@ -427,7 +438,7 @@ export function createExchange(clock = Date.now) {
   const shown = ({ held, ...order }) => order; // eslint-disable-line no-unused-vars
 
   return {
-    tick, portfolio, books, history, benchmark, risk, performance, rebalance, changes, prices, positions,
+    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions,
     subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
     status: () => ({ stocks: marketStatus(clock()), crypto: { open: true, nextOpen: null, nextClose: null } }),
     orders: () => orders.map(shown).reverse(),

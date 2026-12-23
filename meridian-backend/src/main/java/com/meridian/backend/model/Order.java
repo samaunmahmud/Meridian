@@ -76,6 +76,11 @@ public class Order {
     @Column(name = "settlement_amount", precision = 14, scale = 4)
     private BigDecimal settlementAmount;
 
+    // Dollars for one pound when the order filled, for the UK tax report. Null until FILLED, on orders older than
+    // this column, and when no recent rate was known.
+    @Column(name = "usd_per_gbp", precision = 18, scale = 8)
+    private BigDecimal usdPerGbp;
+
     // The other half of a take-profit / stop-loss pair. Both sell the same shares, which are reserved once
     // for the two of them, so a pair is always both pending or both closed.
     @Column(name = "linked_order_id")
@@ -221,6 +226,14 @@ public class Order {
 
     public void setSettlementAmount(BigDecimal settlementAmount) {
         this.settlementAmount = settlementAmount;
+    }
+
+    public BigDecimal getUsdPerGbp() {
+        return usdPerGbp;
+    }
+
+    public void setUsdPerGbp(BigDecimal usdPerGbp) {
+        this.usdPerGbp = usdPerGbp;
     }
 
     public String getRejectionReason() {

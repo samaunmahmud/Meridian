@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -92,6 +93,22 @@ public class FxRateService {
                 .orElseThrow(() -> new FxRateUnavailableException(currency.name()));
         priceFreshness.requireFreshRate(currency, fx.getUpdatedAt());
         return fx.getRate();
+    }
+
+    /**
+     * Dollars for one pound, to write down with a trade for the UK tax report; null if the last one is over a day old.
+     * A trade in dollars doesn't need this rate, so a missing one must never stop it.
+     */
+    public BigDecimal recentUsdPerGbp() {
+        return fxRateRepository.findByBaseCurrencyAndQuoteCurrency(SupportedCurrency.GBP, SupportedCurrency.USD)
+                .filter(fx -> fx.getUpdatedAt().isAfter(Instant.now().minus(Duration.ofDays(1))))
+                .map(FxRate::getRate).orElse(null);
+    }
+
+    /** The last known dollars for one pound, however old: only for estimates, never to trade at. */
+    public BigDecimal latestUsdPerGbp() {
+        return fxRateRepository.findByBaseCurrencyAndQuoteCurrency(SupportedCurrency.GBP, SupportedCurrency.USD)
+                .map(FxRate::getRate).orElseThrow(() -> new FxRateUnavailableException("GBP"));
     }
 
     public List<FxRateResponse> getAllRates() {

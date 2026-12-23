@@ -54,6 +54,7 @@ const ROUTES = {
   "GET /portfolio/risk": ({ query }) => current().risk(query.range, query.symbol),
   "GET /portfolio/rebalance": () => current().rebalance(),
   "PUT /portfolio/targets": ({ body }) => current().setTargets(body.targets),
+  "GET /portfolio/tax": ({ query }) => current().tax(query.year),
   "GET /portfolio/books": () => current().books(),
   "GET /portfolio/transactions": () => current().transactions(),
   "GET /orders": () => current().orders(),
