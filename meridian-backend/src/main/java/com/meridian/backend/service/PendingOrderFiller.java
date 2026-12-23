@@ -1,8 +1,19 @@
 package com.meridian.backend.service;
 
+import com.meridian.backend.dto.OrderFilledMessage;
+import com.meridian.backend.dto.OrderRejectedMessage;
+import com.meridian.backend.exception.InsufficientFundsException;
+import com.meridian.backend.exception.InsufficientSharesException;
+import com.meridian.backend.exception.InvalidRequestException;
 import com.meridian.backend.mail.EmailNotifier;
 import com.meridian.backend.market.MarketCalendar;
 import com.meridian.backend.model.Order;
+import com.meridian.backend.model.OrderKind;
+import com.meridian.backend.model.OrderStatus;
+import com.meridian.backend.model.OrderType;
+import com.meridian.backend.model.Portfolio;
+import com.meridian.backend.model.SupportedCurrency;
+import com.meridian.backend.model.Ticker;
 import com.meridian.backend.repository.OrderRepository;
 import com.meridian.backend.repository.PortfolioRepository;
 import com.meridian.backend.websocket.PriceWebSocketHandler;
@@ -10,8 +21,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.util.List;
 
 /** Watches waiting orders: fills them when the price reaches their terms, or rejects them, and tells the user. */
 @Service
