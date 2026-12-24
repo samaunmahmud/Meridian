@@ -9,8 +9,6 @@ import com.meridian.backend.model.AssetType;
 import com.meridian.backend.model.OrderType;
 import com.meridian.backend.service.ExecutionModel;
 import com.meridian.backend.service.MoversService;
-import jakarta.validation.constraints.DecimalMin;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,7 +21,6 @@ import java.util.Map;
 
 // Whether stocks and crypto can be traded right now (see MarketCalendar), and what moved most today.
 @RestController
-@Validated
 @RequestMapping("/api/market")
 public class MarketController {
 
@@ -44,7 +41,7 @@ public class MarketController {
     @GetMapping("/{symbol}/execution-cost")
     public ExecutionEstimateResponse executionCost(@PathVariable String symbol,
                                                    @RequestParam OrderType side,
-                                                   @RequestParam @DecimalMin(value = "0.0001") BigDecimal quantity) {
+                                                   @RequestParam BigDecimal quantity) {
         return executionModel.estimateFor(symbol, side, quantity);
     }
 

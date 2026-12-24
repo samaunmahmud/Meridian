@@ -1,6 +1,7 @@
 package com.meridian.backend;
 
 import com.meridian.backend.dto.ExecutionEstimateResponse;
+import com.meridian.backend.exception.InvalidRequestException;
 import com.meridian.backend.dto.OrderRequest;
 import com.meridian.backend.dto.OrderResponse;
 import com.meridian.backend.model.DailyBar;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A market order does not get the price on the screen: it crosses the spread, and a big one moves the
@@ -164,6 +166,15 @@ class ExecutionCostTest extends IntegrationTestBase {
                 .isEqualByComparingTo(estimate.totalCost().multiply(new BigDecimal("1000")));
         assertThat(estimate.totalBps()).isGreaterThan(BigDecimal.ZERO);
         assertThat(estimate.basis()).contains("daily high and low range").contains("square-root law");
+    }
+
+    @Test
+    void anEstimateForNothingIsRefused() {
+        Ticker ticker = newTicker("100.00");
+
+        assertThatThrownBy(() -> executionModel.estimateFor(ticker.getSymbol(), OrderType.BUY, BigDecimal.ZERO))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("greater than zero");
     }
 
     @Test

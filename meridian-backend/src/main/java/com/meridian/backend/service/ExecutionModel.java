@@ -4,6 +4,7 @@ import com.meridian.backend.dto.ExecutionEstimateResponse;
 import com.meridian.backend.model.DailyBar;
 import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.Ticker;
+import com.meridian.backend.exception.InvalidRequestException;
 import com.meridian.backend.exception.TickerNotFoundException;
 import com.meridian.backend.repository.DailyBarRepository;
 import com.meridian.backend.repository.TickerRepository;
@@ -36,6 +37,9 @@ public class ExecutionModel {
 
     /** The estimate for a symbol at its current price, for the order ticket. */
     public ExecutionEstimateResponse estimateFor(String symbol, OrderType side, BigDecimal quantity) {
+        if (quantity == null || quantity.signum() <= 0) {
+            throw new InvalidRequestException("Quantity must be greater than zero");
+        }
         Ticker ticker = tickerRepository.findBySymbol(symbol.toUpperCase())
                 .orElseThrow(() -> new TickerNotFoundException(symbol));
         return estimate(ticker, side, quantity, prices.current(ticker));
