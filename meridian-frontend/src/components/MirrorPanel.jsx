@@ -111,7 +111,11 @@ export default function MirrorPanel({ refreshKey }) {
 
             <Finding
               title="How long you hold them"
-              value={data.holdTimes.ratio == null ? null : `${data.holdTimes.ratio.toFixed(1)}×`}
+              value={
+                data.holdTimes.ratio == null || data.holdTimes.winners < 3 || data.holdTimes.losers < 3
+                  ? null
+                  : `${data.holdTimes.ratio.toFixed(1)}×`
+              }
               pValue={data.holdTimes.winners >= 3 && data.holdTimes.losers >= 3 ? data.holdTimes.pValue : null}
               significant={data.holdTimes.significant}
               summary={data.holdTimes.summary}

@@ -120,4 +120,23 @@ describe("what your own record says about how you trade", () => {
 
     expect(await axeViolations(container)).toEqual([]);
   });
+
+  it("prints no holding-time ratio when it has just said there are too few to compare", async () => {
+  // A figure beside "too few to compare" is a contradiction, and the number is the part people
+  // read. Seen on the demo account, which has two closed positions.
+  vi.mocked(getMirror).mockResolvedValue(
+    quiet({
+      holdTimes: {
+        winners: 1,
+        losers: 1,
+        ratio: 0.34,
+        summary: "Too few closed positions on one side to compare holding times.",
+      },
+    })
+  );
+  render(<MirrorPanel refreshKey={0} />);
+
+  expect(await screen.findByText(/Too few closed positions on one side/)).toBeInTheDocument();
+  expect(screen.queryByText("0.3×")).not.toBeInTheDocument();
+});
 });
