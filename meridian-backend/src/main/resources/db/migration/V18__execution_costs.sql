@@ -12,7 +12,7 @@ create table daily_bars (
     -- Shares traded that day. Alpha Vantage reports it; Finnhub's quote does not, so it can be null,
     -- and without it the impact of an order's size is left out rather than guessed.
     volume      bigint null,
-    updated_at  timestamp not null,
+    updated_at  datetime(6) not null,
     constraint uq_daily_bars_ticker_day unique (ticker_id, trading_day),
     constraint fk_daily_bars_ticker foreign key (ticker_id) references tickers (id)
 );
