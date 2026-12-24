@@ -41,6 +41,7 @@ const PerformancePanel = lazy(() => import("./components/PerformancePanel"));
 const BenchmarkChart = lazy(() => import("./components/BenchmarkChart"));
 const TaxPanel = lazy(() => import("./components/TaxPanel"));
 const RiskPanel = lazy(() => import("./components/RiskPanel"));
+const MirrorPanel = lazy(() => import("./components/MirrorPanel"));
 
 const TITLES = {
   home: "Home",
@@ -400,6 +401,8 @@ export default function App() {
                   <PortfolioSummary refreshKey={refreshKey} />
                   <BenchmarkChart refreshKey={refreshKey} onSymbol={setBenchmark} />
                   <RiskPanel refreshKey={refreshKey} symbol={benchmark} onSelect={openStock} />
+                  {/* The score is above; this is the behaviour behind it. */}
+                  <MirrorPanel refreshKey={refreshKey} />
                   <RebalancePanel refreshKey={refreshKey} onTrade={handleTrade} />
                   <PerformancePanel refreshKey={refreshKey} onSelect={openStock} />
                   <TaxPanel refreshKey={refreshKey} />

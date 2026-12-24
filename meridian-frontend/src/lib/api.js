@@ -267,6 +267,16 @@ export function getRisk(range, symbol) {
   return apiFetch(`/portfolio/risk?${query}`);
 }
 
+/**
+ * What your own trade log says about how you trade: the disposition effect, measured.
+ *
+ * Every other paper platform reports the score. This reports the behaviour, which is the thing a
+ * simulator is actually able to teach you.
+ */
+export function getMirror() {
+  return apiFetch("/portfolio/mirror");
+}
+
 export function getOrders() {
   return apiFetch("/orders");
 }

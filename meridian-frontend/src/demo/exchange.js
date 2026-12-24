@@ -4,6 +4,7 @@ import { newYorkTime } from "../lib/marketDay";
 import { addDays, isTradingDay, lastTraded, marketStatus, nextTradingDay, opensAt, closesAt, previousClose } from "./calendar";
 import { diversification } from "./diversification";
 import { demoEstimate } from "./executionCost";
+import { mirror as behaviourMirror } from "./mirror";
 import { priceAt, TICKERS } from "./prices";
 import { taxReport } from "./tax";
 
@@ -466,8 +467,34 @@ export function createExchange(clock = Date.now) {
   };
   const shown = ({ held, ...order }) => order; // eslint-disable-line no-unused-vars
 
+  /**
+   * What the demo account's own record says about how it trades. The demo's orders are real
+   * orders against made-up prices, so the same engine reads them as it would a real log.
+   */
+  function behaviour() {
+    const now = clock();
+    const fills = orders
+      .filter((o) => o.status === "FILLED" && o.executedAt)
+      .map((o) => ({ at: o.executedAt, symbol: o.symbol, buy: o.type === "BUY", quantity: Number(o.quantity), price: Number(o.price) }));
+    const symbols = [...new Set(fills.map((f) => f.symbol))];
+    const closes = {};
+    for (const symbol of symbols) {
+      const series = {};
+      // A year of daily closes behind today, which is what the follow-up window needs.
+      for (let back = 400; back >= 0; back--) {
+        const at = now - back * 86_400_000;
+        const day = new Date(at).toISOString().slice(0, 10);
+        if (!isTradingDay(day)) continue;
+        series[day] = priceAt(symbol, at);
+      }
+      closes[symbol] = series;
+    }
+    return behaviourMirror(fills, closes);
+  }
+
   return {
     tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions,
+    mirror: behaviour,
     subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
     status: () => ({ stocks: marketStatus(clock()), crypto: { open: true, nextOpen: null, nextClose: null } }),
     executionCost: (symbol, side, quantity) => {
