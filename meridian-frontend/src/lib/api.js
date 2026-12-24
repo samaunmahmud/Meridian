@@ -277,6 +277,16 @@ export function getMirror() {
   return apiFetch("/portfolio/mirror");
 }
 
+/**
+ * What the money earned, which is not the same question as how the investments did.
+ *
+ * `symbol` names a benchmark to run the same cash flows through, on the same days. That pairing is
+ * the only fair comparison of the two.
+ */
+export function getRealReturn(symbol) {
+  return apiFetch(`/portfolio/real-return${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`);
+}
+
 export function getOrders() {
   return apiFetch("/orders");
 }

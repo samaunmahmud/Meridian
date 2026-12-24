@@ -42,6 +42,7 @@ const BenchmarkChart = lazy(() => import("./components/BenchmarkChart"));
 const TaxPanel = lazy(() => import("./components/TaxPanel"));
 const RiskPanel = lazy(() => import("./components/RiskPanel"));
 const MirrorPanel = lazy(() => import("./components/MirrorPanel"));
+const RealReturnPanel = lazy(() => import("./components/RealReturnPanel"));
 
 const TITLES = {
   home: "Home",
@@ -400,6 +401,9 @@ export default function App() {
                 <div className="space-y-6 min-w-0">
                   <PortfolioSummary refreshKey={refreshKey} />
                   <BenchmarkChart refreshKey={refreshKey} onSymbol={setBenchmark} />
+                  {/* The chart above is time-weighted on both sides. This is the other question:
+                      not how the investments did, but what the money earned. */}
+                  <RealReturnPanel refreshKey={refreshKey} />
                   <RiskPanel refreshKey={refreshKey} symbol={benchmark} onSelect={openStock} />
                   {/* The score is above; this is the behaviour behind it. */}
                   <MirrorPanel refreshKey={refreshKey} />

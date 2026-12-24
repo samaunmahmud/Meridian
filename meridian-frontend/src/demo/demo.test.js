@@ -201,6 +201,8 @@ describe.skipIf(!existsSync(DTO))("the demo's answers match the server's", () =>
     ["/portfolio/mirror", "MirrorResponse.HoldTimes", (r) => r.holdTimes],
     ["/portfolio/mirror", "MirrorResponse.WhatHappenedNext", (r) => r.whatHappenedNext],
     ["/portfolio/mirror", "MirrorResponse.Activity", (r) => r.activity],
+    ["/portfolio/real-return?symbol=SPY", "RealReturnResponse"],
+    ["/portfolio/real-return?symbol=SPY", "RealReturnResponse.Matched", (r) => r.matched],
   ])("%s as %s", (path, record, pick = (r) => r) => {
     vi.useFakeTimers({ now: OPEN });
     reset();

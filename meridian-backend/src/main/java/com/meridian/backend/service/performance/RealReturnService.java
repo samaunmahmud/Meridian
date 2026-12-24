@@ -82,7 +82,7 @@ public class RealReturnService {
                 matched,
                 money(mine.paidIn()), money(mine.takenOut()), money(nowWorth), money(mine.profit()),
                 headline(mine, matched, days),
-                notes(mine, matched, days, timeWeighted));
+                notes(mine, matched, days, timeWeighted, (int) flows.stream().filter(f -> f.amount() != 0).count()));
     }
 
     /** The benchmark's annualised money-weighted return on exactly the investor's own cash flows. */
@@ -162,13 +162,21 @@ public class RealReturnService {
 
     /** What the figures cannot tell you. Every one of these is a thing somebody would otherwise assume. */
     private List<String> notes(Returns.MoneyWeighted mine, RealReturnResponse.Matched matched, long days,
-                               BigDecimal timeWeighted) {
+                               BigDecimal timeWeighted, int contributions) {
         List<String> notes = new ArrayList<>();
         if (mine.available() && timeWeighted != null && days >= MIN_DAYS) {
-            notes.add("The gap between your return and the investments' own return is not a score for your timing. "
-                    + "Paying money in regularly produces a gap all by itself, whatever the market then does. "
-                    + "The comparison worth reading is yours against the benchmark on the same cash flows, "
-                    + "because that holds the timing identical.");
+            if (contributions <= 1) {
+                // One lump at the start makes the two measures the same thing by construction. Saying
+                // so is more use than explaining a gap that is not on the screen.
+                notes.add("You paid in once, at the start, so what your money earned and what the "
+                        + "investments earned are the same number here. They only come apart once money "
+                        + "goes in and out over time.");
+            } else {
+                notes.add("The gap between your return and the investments' own return is not a score for your "
+                        + "timing. Paying money in regularly produces a gap all by itself, whatever the market "
+                        + "then does. The comparison worth reading is yours against the benchmark on the same "
+                        + "cash flows, because that holds the timing identical.");
+            }
         }
         if (!mine.unique()) {
             notes.add("Money went in, came out and went in again, so more than one yearly rate fits these flows. "
