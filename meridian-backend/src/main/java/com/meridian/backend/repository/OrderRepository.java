@@ -35,6 +35,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Long> findIdsByTickerIdAndStatus(@Param("tickerId") Long tickerId, @Param("status") OrderStatus status);
 
     // Tickers that someone is waiting on: the price poller asks for these first at the open.
+    /** How many orders are waiting to fill, for the metrics gauge. */
+    @Query("select count(o) from Order o where o.status = com.meridian.backend.model.OrderStatus.PENDING")
+    long countPending();
+
     @Query("select distinct o.ticker.id from Order o where o.status = :status")
     List<Long> findDistinctTickerIdsByStatus(@Param("status") OrderStatus status);
 

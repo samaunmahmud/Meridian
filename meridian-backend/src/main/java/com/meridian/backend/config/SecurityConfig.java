@@ -83,6 +83,9 @@ public class SecurityConfig {
                                 "/api/auth/account").authenticated()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/health").permitAll()
+                        // Both are guarded by MetricsAccessFilter, not by a session: a scraper has
+                        // no account, and health is open on purpose.
+                        .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/tickers/**", "/api/prices/**").permitAll()
                         .requestMatchers("/ws/**").permitAll()
                         .anyRequest().authenticated()

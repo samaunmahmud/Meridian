@@ -18,6 +18,7 @@ import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
 import com.meridian.backend.repository.OrderRepository;
 import com.meridian.backend.repository.TickerRepository;
+import io.micrometer.core.instrument.Timer;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +40,7 @@ public class OrderService {
     private final TradePrices prices;
     private final OrderPlacement placement;
     private final OrderReservations reservations;
+    private final TradingMetrics metrics;
 
     public OrderService(PortfolioAccess portfolios,
                         OrderRepository orderRepository,
@@ -46,7 +48,8 @@ public class OrderService {
                         MarketCalendar marketCalendar,
                         TradePrices prices,
                         OrderPlacement placement,
-                        OrderReservations reservations) {
+                        OrderReservations reservations,
+                        TradingMetrics metrics) {
         this.portfolios = portfolios;
         this.orderRepository = orderRepository;
         this.tickerRepository = tickerRepository;
@@ -54,10 +57,32 @@ public class OrderService {
         this.prices = prices;
         this.placement = placement;
         this.reservations = reservations;
+        this.metrics = metrics;
     }
 
+    /**
+     * Every order goes through here, so this is where the metrics are taken: how long placing an
+     * order takes, and how each one ended. A refusal is counted by reason, because "refusals are
+     * up" is only useful when it says whether the market is shut, the prices are stale or people
+     * are simply running out of money.
+     */
     @Transactional
     public OrderResponse placeOrder(OrderRequest request, User user) {
+        Timer.Sample sample = metrics.startPlacement();
+        try {
+            OrderResponse response = place(request, user);
+            metrics.placed(response.type(), response.kind(), response.status() == OrderStatus.FILLED);
+            return response;
+        } catch (RuntimeException refused) {
+            metrics.refused(request.type(), request.kind() == null ? OrderKind.MARKET : request.kind(),
+                    TradingMetrics.Rejection.of(refused));
+            throw refused;
+        } finally {
+            metrics.endPlacement(sample);
+        }
+    }
+
+    private OrderResponse place(OrderRequest request, User user) {
         if (request.quantity() == null || request.quantity().compareTo(BigDecimal.ZERO) <= 0) {
             throw new InvalidRequestException("Quantity must be greater than zero");
         }

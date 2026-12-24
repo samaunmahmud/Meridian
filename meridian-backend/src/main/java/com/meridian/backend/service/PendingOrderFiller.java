@@ -42,6 +42,7 @@ public class PendingOrderFiller {
     private final MarketCalendar marketCalendar;
     private final OrderReservations reservations;
     private final ExecutionModel executionModel;
+    private final TradingMetrics metrics;
     private final TradeExecutor executor;
     private final OrderPlacement placement;
     private final PriceWebSocketHandler priceWebSocketHandler;
@@ -57,6 +58,7 @@ public class PendingOrderFiller {
                               MarketCalendar marketCalendar,
                               OrderReservations reservations,
                               ExecutionModel executionModel,
+                              TradingMetrics metrics,
                               TradeExecutor executor,
                               OrderPlacement placement,
                               PriceWebSocketHandler priceWebSocketHandler,
@@ -69,6 +71,7 @@ public class PendingOrderFiller {
         this.marketCalendar = marketCalendar;
         this.reservations = reservations;
         this.executionModel = executionModel;
+        this.metrics = metrics;
         this.executor = executor;
         this.placement = placement;
         this.priceWebSocketHandler = priceWebSocketHandler;
@@ -106,6 +109,8 @@ public class PendingOrderFiller {
                 // it on every price tick forever.
                 log.warn("Rejecting pending order {}: {}", orderId, e.getMessage());
                 rejectOrder(orderId, e.getMessage());
+                metrics.pendingResolved(OrderKind.MARKET, "refused_" + TradingMetrics.Rejection.of(e).name()
+                        .toLowerCase(java.util.Locale.ROOT));
             } catch (RuntimeException e) {
                 log.warn("Pending order {} could not be filled; will retry on the next price update", orderId, e);
             }
@@ -152,6 +157,7 @@ public class PendingOrderFiller {
             order.setExecutionCost(cost.referencePrice(), cost.spreadCost(), cost.impactCost());
         }
         fillPendingOrder(order, fillPrice);
+        metrics.pendingResolved(order.getKind(), "filled");
         String kindWords = switch (order.getKind()) {
             case MARKET -> "queued market order";
             case LIMIT -> "limit order";
