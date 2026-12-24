@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -36,12 +37,19 @@ class ExecutionCostTest extends IntegrationTestBase {
     @Autowired DailyBarRepository dailyBarRepository;
     @Autowired ExecutionModel executionModel;
 
-    /** Twenty days whose range is one per cent, with a volume so the size term has an input. */
+    /**
+     * Twenty days that wander around a hundred dollars with a 0.8% range each, and a volume so the
+     * size term has an input. Days of an identical range and no drift are a special case the
+     * estimators read as all spread and no volatility, which is not what a real ticker looks like.
+     */
     private void giveItAHistory(Ticker ticker, long volume) {
         LocalDate day = LocalDate.of(2026, 11, 2);
         for (int i = 0; i < 20; i++) {
-            dailyBarRepository.save(new DailyBar(ticker, day.plusDays(i), new BigDecimal("100.50"),
-                    new BigDecimal("99.50"), new BigDecimal("100.00"), volume, Instant.now()));
+            BigDecimal close = BigDecimal.valueOf(100 + 2 * Math.sin(i)).setScale(4, RoundingMode.HALF_UP);
+            dailyBarRepository.save(new DailyBar(ticker, day.plusDays(i),
+                    close.multiply(new BigDecimal("1.004")).setScale(4, RoundingMode.HALF_UP),
+                    close.multiply(new BigDecimal("0.996")).setScale(4, RoundingMode.HALF_UP),
+                    close, volume, Instant.now()));
         }
     }
 
