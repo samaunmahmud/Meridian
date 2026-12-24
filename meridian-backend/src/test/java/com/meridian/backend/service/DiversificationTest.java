@@ -221,8 +221,10 @@ class DiversificationTest {
         assertThat(Diversification.standardDeviation(values)).isCloseTo(0.0185742, offset(1e-6));
         assertThat(Diversification.covariance(values, values))
                 .isCloseTo(Math.pow(Diversification.standardDeviation(values), 2), offset(1e-12));
-        assertThat(Diversification.dailyReturns(List.of(100.0, 110.0, 99.0)))
-                .containsExactly(0.1, -0.1, offset(1e-12));
+        double[] returns = Diversification.dailyReturns(List.of(100.0, 110.0, 99.0));
+        assertThat(returns).hasSize(2);
+        assertThat(returns[0]).isCloseTo(0.1, offset(1e-12));
+        assertThat(returns[1]).isCloseTo(-0.1, offset(1e-12));
         assertThat(Diversification.dailyReturns(List.of(100.0))).isEmpty();
         assertThat(Diversification.dailyReturns(null)).isEmpty();
         assertThat(Diversification.correlationOf(0.5, 0, 2)).as("something that never moves").isZero();
