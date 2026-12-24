@@ -2,6 +2,7 @@
 // Everything shown is worked out from the orders and transactions below, so the pages can't disagree.
 import { newYorkTime } from "../lib/marketDay";
 import { addDays, isTradingDay, lastTraded, marketStatus, nextTradingDay, opensAt, closesAt, previousClose } from "./calendar";
+import { diversification } from "./diversification";
 import { demoEstimate } from "./executionCost";
 import { priceAt, TICKERS } from "./prices";
 import { taxReport } from "./tax";
@@ -347,6 +348,7 @@ export function createExchange(clock = Date.now) {
         symbol, name: ticker(symbol).name, volatility: enough ? round(yearly(theirs) * 100) : null,
         beta: enough ? round(covariance / total(theirs, (r) => (r - mean(theirs)) ** 2)) : null,
       } : null,
+      spread: holdingSpread(holdings, invested),
       checks: holdings.length === 0 ? [] : [
         atMost("LARGEST_HOLDING", (holdings[0].marketValue / totalValue) * 100, 25, holdings[0].symbol),
         { id: "SPREAD", passed: spread >= 5, value: spread, limit: 5, symbol: null },
@@ -354,6 +356,17 @@ export function createExchange(clock = Date.now) {
         atMost("FEES", (total(orders, (o) => o.feeAmount ?? 0) / amountPutIn) * 100, 1),
       ],
     };
+  }
+
+  /** The same arithmetic the backend does, over the demo's own daily closes. */
+  function holdingSpread(holdings, invested) {
+    if (holdings.length < 2 || invested <= 0) return null;
+    const day = 24 * 3600 * 1000;
+    const closes = (symbol) =>
+      Array.from({ length: 121 }, (_, i) => priceAt(symbol, clock() - (120 - i) * day));
+    return diversification(
+      holdings.map((h) => ({ symbol: h.symbol, weight: h.marketValue / invested, closes: closes(h.symbol) })),
+    );
   }
 
   function performance() {
