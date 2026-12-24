@@ -10,7 +10,7 @@ import com.meridian.backend.model.User;
 import com.meridian.backend.service.OrderService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import io.micrometer.core.instrument.search.RequiredSearch;
+import io.micrometer.core.instrument.Counter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,9 +41,10 @@ class MetricsTest extends IntegrationTestBase {
     @Autowired MeterRegistry meters;
     @Autowired MockMvc mvc;
 
+    /** A counter that has never been incremented is not in the registry at all, so absent reads as zero. */
     private double counted(String outcome, String type) {
-        RequiredSearch search = meters.get("meridian.orders").tags("outcome", outcome, "type", type);
-        return search.counters().stream().mapToDouble(counter -> counter.count()).sum();
+        return meters.find("meridian.orders").tags("outcome", outcome, "type", type)
+                .counters().stream().mapToDouble(Counter::count).sum();
     }
 
     private OrderRequest market(Ticker ticker, OrderType type, String quantity) {
@@ -93,6 +94,9 @@ class MetricsTest extends IntegrationTestBase {
 
     @Test
     void theScrapeCarriesTheMetricsThatMatterWithTheTokenAndNothingWithoutIt() throws Exception {
+        // One order, so the order meters exist to be scraped whatever order the tests run in.
+        orderService.placeOrder(market(newTicker("100.00"), OrderType.BUY, "1"), newUser("10000"));
+
         mvc.perform(get("/actuator/prometheus")).andExpect(status().isNotFound());
         mvc.perform(get("/actuator/prometheus").header(MetricsAccessFilter.HEADER, "not-the-token"))
                 .andExpect(status().isNotFound());
