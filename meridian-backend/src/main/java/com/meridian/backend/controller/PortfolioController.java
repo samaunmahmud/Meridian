@@ -12,6 +12,7 @@ import com.meridian.backend.dto.PortfolioResponse;
 import com.meridian.backend.dto.PortfolioSnapshotResponse;
 import com.meridian.backend.dto.RebalanceResponse;
 import com.meridian.backend.dto.ReplaceOrderRequest;
+import com.meridian.backend.dto.RealReturnResponse;
 import com.meridian.backend.dto.RiskResponse;
 import com.meridian.backend.dto.TargetsRequest;
 import com.meridian.backend.dto.TaxReportResponse;
@@ -27,6 +28,7 @@ import com.meridian.backend.service.PortfolioService;
 import com.meridian.backend.service.OrderService;
 import com.meridian.backend.service.RebalanceService;
 import com.meridian.backend.service.RiskService;
+import com.meridian.backend.service.performance.RealReturnService;
 import com.meridian.backend.service.TaxReportService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -47,11 +49,14 @@ public class PortfolioController {
     private final IdempotencyService idempotency;
     private final BooksCheck booksCheck;
     private final TaxReportService taxReport;
+    private final RealReturnService realReturnService;
 
     public PortfolioController(PortfolioService portfolioService, OrderService orderService, PerformanceService performanceService,
                                BenchmarkService benchmarkService, RebalanceService rebalanceService,
                                RiskService riskService, IdempotencyService idempotency, BooksCheck booksCheck,
-                               TaxReportService taxReport, MirrorService mirrorService) {
+                               TaxReportService taxReport, MirrorService mirrorService,
+                               RealReturnService realReturnService) {
+        this.realReturnService = realReturnService;
         this.portfolioService = portfolioService;
         this.orderService = orderService;
         this.performanceService = performanceService;
@@ -87,6 +92,19 @@ public class PortfolioController {
                                           @RequestParam(required = false) String range,
                                           @RequestParam(required = false) Integer points) {
         return benchmarkService.compare(user, symbol, range, points);
+    }
+
+    /**
+     * What the money earned, which is a different question from how the investments did.
+     *
+     * <p>{@code symbol} names a benchmark to run the same cash flows through, on the same days. That
+     * pairing is the only fair comparison of the two, and leaving it out gives the investor's own
+     * figures alone.
+     */
+    @GetMapping("/portfolio/real-return")
+    public RealReturnResponse getRealReturn(@AuthenticationPrincipal User user,
+                                            @RequestParam(required = false) String symbol) {
+        return realReturnService.realReturn(user, symbol);
     }
 
     @GetMapping("/portfolio/risk")
