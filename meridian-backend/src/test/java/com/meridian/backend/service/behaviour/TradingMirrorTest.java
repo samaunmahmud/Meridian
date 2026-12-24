@@ -284,15 +284,21 @@ class TradingMirrorTest {
         NavigableMap<LocalDate, Double> down = new TreeMap<>();
         NavigableMap<LocalDate, Double> up = new TreeMap<>();
         List<Fill> fills = new ArrayList<>();
-        for (int d = 1; d <= 12; d++) {
-            LocalDate when = LocalDate.parse("2026-03-01").plusDays(d);
-            down.put(when, 80.0);
-            up.put(when, 120.0);
-            fills.add(new Fill(when.atStartOfDay(ZoneOffset.UTC).toInstant(), "UP", true, 10, 100));
-            fills.add(new Fill(when.plusDays(0).atStartOfDay(ZoneOffset.UTC).toInstant(), "UP", false, 10, 120));
-        }
-        fills.addFirst(buy("2026-03-01", "DOWN", 10, 100));
+        fills.add(buy("2026-03-01", "DOWN", 10, 100));
         down.put(LocalDate.parse("2026-03-01"), 80.0);
+        up.put(LocalDate.parse("2026-03-01"), 120.0);
+        // Bought one day and sold the next, twelve times over: a position has to exist before it
+        // can be chosen over, so a same-day round trip would not be a decision about anything.
+        for (int d = 1; d <= 24; d += 2) {
+            LocalDate bought = LocalDate.parse("2026-03-01").plusDays(d);
+            LocalDate sold = bought.plusDays(1);
+            down.put(bought, 80.0);
+            down.put(sold, 80.0);
+            up.put(bought, 120.0);
+            up.put(sold, 120.0);
+            fills.add(buy(bought.toString(), "UP", 10, 100));
+            fills.add(sell(sold.toString(), "UP", 10, 120));
+        }
 
         Disposition disposition = TradingMirror.disposition(fills, Map.of("UP", up, "DOWN", down));
 
