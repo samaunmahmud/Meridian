@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/hero.png" alt="Meridian: Home under a daytime New York sky, and at dawn on a phone" width="100%" />
+  <img src="docs/screenshots/hero.png" alt="Meridian in dark and light: the Home screen with the practice portfolio, quick actions and a watchlist with sparklines, and NVIDIA's stock page on a phone" width="100%" />
 </p>
 
 <h1 align="center">Meridian: practise investing without risking a penny</h1>
@@ -117,11 +117,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 
 ## Screenshots
 
-| Night in New York | Market open | Dawn, on a phone |
-| :---: | :---: | :---: |
-| ![Home at 02:45 in London: a night sky over New York, with the market opening in 11 hours 45 minutes](docs/screenshots/sky-night.png) | ![Home during trading: a blue sky with the sun on the session, and time left until the close](docs/screenshots/sky-open.png) | <img src="docs/screenshots/sky-dawn-phone.png" alt="Home on a phone at dawn in New York" width="220"> |
-
-Every screen comes in both themes; the app follows your device's setting, and the sun / moon switch overrides it. All of them are the browser demo, so the prices and the account are made up.
+Every screen comes in both themes; the app follows your device's setting, and the sun / moon switch overrides it. All of them are the browser demo, so the prices and the account are made up, and they are taken by `tools/screenshots.py` rather than cropped by hand, so they cannot drift away from what the app actually looks like.
 
 | Dark | Light |
 | :---: | :---: |
@@ -501,7 +497,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 
 - **Safe to send twice (December 2026):** a lost answer no longer risks a second order, deposit, conversion or recurring buy.
 - **Browser demo (December 2026):** the whole app with a working exchange and no server. Charts now load only when opened, which cut the first JavaScript download from 263 KB to 141 KB (gzipped).
-- **The sky over New York (December 2026):** a new home screen, colours and type, built around the exchange's clock.
+- **The sky over New York (December 2026):** a home screen built around the exchange's clock, with the sun on the session.
 - **Linked exits (December 2026):** a take-profit and a stop-loss on the same shares, on their own or attached to a buy.
 - **Risk report (December 2026):** volatility, drawdown, Sharpe, Sortino, beta and checks on how the money is spread.
 

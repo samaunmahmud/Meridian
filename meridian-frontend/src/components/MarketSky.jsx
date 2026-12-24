@@ -56,7 +56,8 @@ export default function MarketSky({ status, children }) {
         <span className={`sky-sun${isUp ? "" : " sky-sun-down"}`} style={{ left: `${sun.x / 10}%`, top: `${sun.y / 2}%` }} />
         {session && (
           <>
-            <span className="sky-label" style={place(session.open)}><span className="hidden sm:inline">Opens </span>{clock(session.opensAt)}</span>
+            {/* Each label sits outside the thick part it names, so a short session does not run them together. */}
+            <span className="sky-label sky-label-open" style={place(session.open)}><span className="hidden sm:inline">Opens </span>{clock(session.opensAt)}</span>
             <span className="sky-label sky-label-close" style={place(session.close)}><span className="hidden sm:inline">Closes </span>{clock(session.closesAt)}</span>
           </>
         )}
