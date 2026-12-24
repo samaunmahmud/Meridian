@@ -14,4 +14,7 @@ public interface DailyBarRepository extends JpaRepository<DailyBar, Long> {
 
     /** The newest {@code pageable.getPageSize()} days, newest first. */
     List<DailyBar> findByTickerIdOrderByTradingDayDesc(Long tickerId, Pageable pageable);
+
+    /** Every recorded day, oldest first: what the behaviour report walks through. */
+    List<DailyBar> findByTickerIdOrderByTradingDayAsc(Long tickerId);
 }
