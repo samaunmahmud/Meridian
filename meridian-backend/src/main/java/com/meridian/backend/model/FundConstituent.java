@@ -17,7 +17,11 @@ import java.time.LocalDate;
 @Entity
 @Table(
         name = "fund_constituents",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"fund_id", "holding_id", "as_of"})
+        uniqueConstraints = @UniqueConstraint(columnNames = {"fund_id", "holding_id", "as_of"}),
+        // Every read is "this fund, on this date", and the unique constraint leads with fund_id and
+        // holding_id, so it cannot serve one. Declared here as well as in the migration because
+        // MySqlMigrationTest compares the two schemas and an index in only one of them is a drift.
+        indexes = @Index(name = "idx_fund_constituents_fund_as_of", columnList = "fund_id, as_of")
 )
 public class FundConstituent {
 
