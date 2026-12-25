@@ -287,6 +287,15 @@ export function getRealReturn(symbol) {
   return apiFetch(`/portfolio/real-return${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`);
 }
 
+/**
+ * Whether the stops on the open orders are far enough away to survive each share's own movement.
+ *
+ * `days` is the holding period the figures are quoted over; twenty by default, about a trading month.
+ */
+export function getStopCheck(days) {
+  return apiFetch(`/portfolio/stops${days ? `?days=${encodeURIComponent(days)}` : ""}`);
+}
+
 export function getOrders() {
   return apiFetch("/orders");
 }

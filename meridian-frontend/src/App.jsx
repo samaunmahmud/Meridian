@@ -43,6 +43,7 @@ const TaxPanel = lazy(() => import("./components/TaxPanel"));
 const RiskPanel = lazy(() => import("./components/RiskPanel"));
 const MirrorPanel = lazy(() => import("./components/MirrorPanel"));
 const RealReturnPanel = lazy(() => import("./components/RealReturnPanel"));
+const StopCheckPanel = lazy(() => import("./components/StopCheckPanel"));
 
 const TITLES = {
   home: "Home",
@@ -405,6 +406,9 @@ export default function App() {
                       not how the investments did, but what the money earned. */}
                   <RealReturnPanel refreshKey={refreshKey} />
                   <RiskPanel refreshKey={refreshKey} symbol={benchmark} onSelect={openStock} />
+                  {/* Meridian lets you set a stop; this says whether the number you typed survives
+                      the share's own ordinary movement. */}
+                  <StopCheckPanel refreshKey={refreshKey} />
                   {/* The score is above; this is the behaviour behind it. */}
                   <MirrorPanel refreshKey={refreshKey} />
                   <RebalancePanel refreshKey={refreshKey} onTrade={handleTrade} />

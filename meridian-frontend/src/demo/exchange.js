@@ -6,6 +6,7 @@ import { diversification } from "./diversification";
 import { demoEstimate } from "./executionCost";
 import { mirror as behaviourMirror } from "./mirror";
 import { matched as matchedBenchmark, moneyWeighted } from "./realReturn";
+import { judge as judgeStop } from "./stops";
 import { priceAt, TICKERS } from "./prices";
 import { taxReport } from "./tax";
 
@@ -595,8 +596,86 @@ export function createExchange(clock = Date.now) {
     };
   }
 
+  /**
+   * Daily bars for a symbol, with the day's real high and low.
+   *
+   * The demo's price function is defined continuously in time, so sampling it through the trading
+   * day gives the genuine high and low of that day in this world rather than invented ones.
+   */
+  function dailyBars(symbol, days) {
+    const bars = [];
+    let date = newYorkTime(new Date(clock() - days * DAY)).date;
+    const today = newYorkTime(new Date(clock())).date;
+    for (; date < today; date = addDays(date, 1)) {
+      if (!isTradingDay(date)) continue;
+      const open = opensAt(date);
+      const close = closesAt(date);
+      let high = -Infinity;
+      let low = Infinity;
+      // Every half hour through the session: enough to find the day's turning points.
+      for (let at = open; at <= close; at += DAY / 48) {
+        const price = priceAt(symbol, at);
+        if (price > high) high = price;
+        if (price < low) low = price;
+      }
+      bars.push({ high, low, close: priceAt(symbol, close) });
+    }
+    return bars;
+  }
+
+  /** Whether the stops on the open orders are far enough away to survive each share's movement. */
+  function stopCheck(days) {
+    const over = Math.max(1, Math.min(250, Number(days) || 20));
+    const rows = [];
+    for (const order of orders.filter((o) => o.status === "PENDING" && o.stopPrice > 0 && o.symbol)) {
+      const price = priceAt(order.symbol, clock());
+      const bars = dailyBars(order.symbol, 400);
+      const verdict = judgeStop(price, order.stopPrice, bars, over);
+      const percent = (x) => (Number.isFinite(x) ? round(x * 100) : null);
+      rows.push({
+        orderId: order.id,
+        symbol: order.symbol,
+        name: ticker(order.symbol).name,
+        price: round(price),
+        stopPrice: round(order.stopPrice),
+        awayPercent: percent(verdict.stopFraction),
+        atrMultiple: Number.isFinite(verdict.atrMultiple) ? round(verdict.atrMultiple) : null,
+        dailyMovePercent: percent(verdict.movement.dailySigma),
+        modelChance: percent(verdict.modelChance),
+        historicalChance: percent(verdict.historicalChance),
+        windows: verdict.windows,
+        insideTheNoise: verdict.insideTheNoise,
+        tailsMatter: verdict.tailsMatter,
+        verdict: verdict.verdict,
+      });
+    }
+    rows.sort((a, b) => (b.historicalChance ?? b.modelChance ?? -1) - (a.historicalChance ?? a.modelChance ?? -1));
+    const inside = rows.filter((r) => r.insideTheNoise).length;
+
+    let headline;
+    if (rows.length === 0) headline = "No open order has a stop on it.";
+    else if (inside === 0) headline = `Every stop is outside its share's ordinary movement over ${over} days.`;
+    else {
+      const which = rows.filter((r) => r.insideTheNoise).map((r) => r.symbol).join(", ");
+      headline = `${inside} ${inside === 1 ? "stop is" : "stops are"} inside the share's ordinary movement over ${over} days (${which}): more likely than not to be touched on an average stretch rather than a bad one.`;
+    }
+
+    return {
+      stops: rows,
+      insideTheNoise: inside,
+      days: over,
+      headline,
+      limitation:
+        "These say how often ordinary movement would reach the stop, from this share's own record and " +
+        "from a random walk with no trend. Neither knows anything about the company, and neither is a " +
+        "view on whether the stop is in the right place: a stop that is often touched may still be " +
+        "exactly where you want it if being wrong early is what you are paying for. What they rule out " +
+        "is a stop that is touched by a quiet week.",
+    };
+  }
+
   return {
-    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions, realReturn,
+    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions, realReturn, stopCheck,
     mirror: behaviour,
     subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
     status: () => ({ stocks: marketStatus(clock()), crypto: { open: true, nextOpen: null, nextClose: null } }),
