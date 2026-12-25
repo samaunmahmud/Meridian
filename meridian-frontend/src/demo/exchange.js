@@ -735,7 +735,6 @@ export function createExchange(clock = Date.now) {
       stops: rows,
       insideTheNoise: inside,
       days: over,
-      finding,
       headline,
       limitation:
         "These say how often ordinary movement would reach the stop, from this share's own record and " +
