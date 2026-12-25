@@ -11,7 +11,11 @@
 -- changed polling, the market calendar and the dividend scheduler to buy one fact. A fund with no
 -- constituents loaded still matters -- it is money the look-through cannot see into, and without
 -- this flag it would be counted as a single company and quietly reported as a concentrated bet.
+-- Added with a default so the rows already in the table get a value, then stripped of it: Hibernate
+-- declares no default for the field, and MySqlMigrationTest compares the two schemas column by
+-- column, so a default left behind here is drift.
 alter table tickers add column is_fund bit not null default 0;
+alter table tickers alter column is_fund drop default;
 
 create table fund_constituents (
     id           bigint auto_increment primary key,
