@@ -106,6 +106,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 | 📊 **Performance** | Realized and unrealized profit and loss, fees paid, win rate, best and worst trade, and a per-stock breakdown. |
 | 🏁 **You vs the market** | Your time-weighted return next to any tracked ticker (SPY by default) over 1W / 1M / 3M / All. Deposits, withdrawals and currency moves don't count as gains. |
 | 🛡️ **Risk** | Volatility, deepest fall, Sharpe and Sortino ratios and beta, worked out from your recorded daily values and explained in plain words, with a chart of how far you have been below your high. Four checks look at how today's money is spread: largest holding, spread, crypto and commission. |
+| 📉 **On a bad day** | What the worst 2.5% of days cost: where they start (Value at Risk) and the average loss once you are in them (Expected Shortfall, the figure the Basel market-risk rules moved to). Both are shown measured and as a bell curve would have them, so the fat tail is a number rather than a warning. With over a year of history the figure is then walked forward against days it had not seen ([how it works](docs/tail-risk.md)) and put through three published tests: Kupiec's on how often it was wrong, Christoffersen's on whether the misses clustered, and Acerbi and Szekely's on whether they were as deep as claimed. |
 | ⚖️ **Target allocation** | Set what share of the portfolio each stock should be. Meridian shows the drift and the trades that bring it back, each opening the trade form already filled in. |
 | 📝 **Notes and target prices** | Why you're watching a stock and the price you'd buy at. The watchlist shows how far each stock is from your target, and a price alert can tell you when it gets there. |
 | 🔔 **Alerts and emails** | Price and percentage-move alerts, plus emails when an alert fires or a queued order fills or is rejected (confirmed addresses only). |
@@ -402,7 +403,7 @@ Every endpoint except sign-up, login, password reset and health needs the sessio
 | `GET` | `/api/portfolio`, `/history`, `/transactions` | Holdings and value, value over time, activity feed |
 | `GET` | `/api/portfolio/performance` | Realized and unrealized P/L, fees, win rate, per-stock breakdown |
 | `GET` | `/api/portfolio/benchmark?symbol=SPY&range=1M` | Your time-weighted return against a ticker |
-| `GET` | `/api/portfolio/risk?symbol=SPY&range=ALL` | Volatility, drawdown, Sharpe, Sortino, beta against a ticker (optional), and checks on how the money is spread |
+| `GET` | `/api/portfolio/risk?symbol=SPY&range=ALL` | Volatility, drawdown, Sharpe, Sortino, beta against a ticker (optional), what the worst 2.5% of days cost with its backtest, and checks on how the money is spread |
 | `GET` / `PUT` | `/api/portfolio/rebalance`, `/api/portfolio/targets` | Drift from your target allocation and the trades to fix it; set the targets |
 | `POST` / `GET` | `/api/orders`, `/api/orders/open` | Place an order; order history; open orders |
 | `PUT` / `DELETE` | `/api/orders/{id}`, `/api/orders/{id}/note` | Edit a pending order (cancel and replace in one transaction), cancel it, or set its note |
@@ -437,7 +438,15 @@ MERIDIAN_TEST_MYSQL_USER=root MERIDIAN_TEST_MYSQL_PASSWORD=test \
 
 - **Load and consistency.** [`scripts/load-test`](scripts/load-test/README.md) runs many users trading at once and WebSocket fan-out, then checks that cash and shares add up.
 
-CI (`.github/workflows/ci.yml`) runs the backend tests, the MySQL tests, the frontend tests and build, and a Docker image build on every push.
+- **Checked against something that is not this code.** The tail-risk figures (Value at Risk, Expected Shortfall and the three backtests) exist three times: in Java, in the browser demo's JavaScript, and in `tools/tail_risk_reference.py`, which works them out in numpy and scipy from the published definitions. All three are held to one worked example in `docs/tail/`, and CI reruns the Python so the other two cannot drift. To redo the expectations after a deliberate change:
+
+```sh
+pip install numpy scipy
+python3 tools/tail_risk_reference.py --check   # what CI runs
+python3 tools/tail_risk_reference.py --write   # after a deliberate change
+```
+
+CI (`.github/workflows/ci.yml`) runs the backend tests, the MySQL tests, the frontend tests and build, the tail-risk reference check, and a Docker image build on every push.
 
 ## Project structure
 
@@ -477,6 +486,9 @@ docker-compose.yml   the full stack (MySQL, backend, nginx)
 | **Exchange calendar worked out by rule** | Holidays and early closes are calculated for any year, so nothing needs updating each January. |
 | **Time-weighted return for "you vs the market"** | A simple percentage would count a deposit as a gain. Chaining snapshot growth between cash flows measures only what the investments did. |
 | **A linked pair reserves its shares once** | Reserving them for each half would need twice the shares; reserving for neither would let the same shares be sold elsewhere. So a pair holds one reservation, and both halves always close in the same transaction, under the portfolio lock. |
+| **Expected Shortfall as well as Value at Risk** | VaR says where the worst 2.5% of days start and nothing about how far past itself a loss can go; two portfolios with the same VaR can have very different worst days. Expected Shortfall averages the tail instead, which is why the Basel market-risk framework moved to it at 97.5% ([BCBS MAR33](https://www.bis.org/basel_framework/chapter/MAR/33.htm); the PRA's UK version is due 1 January 2027, with the internal-model approach a year later). Both are shown, because VaR is the figure people quote. |
+| **The tail figure is backtested, and the result is shown even when it fails** | A risk number nobody has tested is decoration. Each of the last days is forecast from the 250 days before it and then checked against what that day actually did, so no forecast has seen the day it is judged on. When a test fails the panel says so in words rather than hiding it, because "this figure is the wrong size" is the useful thing to know. |
+| **The same arithmetic is checked against numpy and scipy** | `tools/tail_risk_reference.py` reworks every tail figure from the published definitions in numpy and scipy and writes them to `docs/tail/expected.properties`. The Java tests and the browser demo's tests both assert those numbers, and CI reruns the script, so three implementations are pinned to arithmetic none of them produced. |
 | **Risk figures wait for 20 days of returns** | A yearly volatility or Sharpe ratio from a handful of days is mostly luck, so until then the app says how many days it has instead of showing a number. Only consecutive trading days count: weekends would water the volatility down, and a gap while the server was off is not one day's move. |
 | **Thin old history instead of deleting it** | Charts keep their shape for any range while the two biggest tables stay small. |
 
@@ -490,6 +502,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 - On Finnhub's free plan, stock and crypto quotes (`BINANCE:<SYMBOL>USDT`) and company news work, but exchange rates and dividends are paid features. Exchange rates therefore come from [Frankfurter](https://frankfurter.dev) (the European Central Bank's daily reference rates, free, no key), refreshed hourly; dividends show none.
 - There is no monitoring or alerting beyond `/api/health` (its `priceFeed` field is what to alert on). The interface has been checked with automated tools and by keyboard, but not with a real screen reader.
 - The risk checks know stocks from crypto but not a fund from a single company, so an index fund counts as one holding. Their limits are rules of thumb.
+- The tail figures are historical: they can only show losses of a size that has already happened in your own recorded history, and they say nothing about a kind of day that has not occurred yet. Scaling one day to ten by the square root of time assumes each day is independent of the last, which a crisis is exactly when it breaks. The backtest needs 310 days of returns, so the browser demo (about 80 days of history) shows its untested state rather than a verdict.
 - Load numbers come from one laptop. WebSocket sessions live in the memory of one backend, so running several backends behind a load balancer would need shared messaging first.
 - Prices come from a single provider at a time (see "When the database or the price provider is down" for what happens when it fails).
 
@@ -504,6 +517,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 - **The sky over New York (December 2026):** a new home screen, colours and type, built around the exchange's clock.
 - **Linked exits (December 2026):** a take-profit and a stop-loss on the same shares, on their own or attached to a buy.
 - **Risk report (December 2026):** volatility, drawdown, Sharpe, Sortino, beta and checks on how the money is spread.
+- **On a bad day (December 2026):** Value at Risk and Expected Shortfall over the worst 2.5% of days, measured and against a bell curve, then backtested against days the forecast had not seen with Kupiec's, Christoffersen's and Acerbi and Szekely's tests.
 
 ### What v1.0.0 contains
 

@@ -27,6 +27,16 @@ const DATA = {
     ],
   },
   benchmark: { symbol: "SPY", name: "SPDR S&P 500", beta: 1.3, volatility: 15.1 },
+  tail: {
+    tailPercent: 2.5,
+    daysUsed: 60,
+    daysNeeded: 40,
+    observed: { valueAtRisk: 2.09, expectedShortfall: 3.12 },
+    normal: { valueAtRisk: 1.76, expectedShortfall: 2.05 },
+    tenDayShortfall: 9.88,
+    backtest: null,
+    backtestDaysNeeded: 310,
+  },
   checks: [
     { id: "LARGEST_HOLDING", passed: false, value: 41.2, limit: 25, symbol: "NVDA" },
     { id: "SPREAD", passed: false, value: 2.4, limit: 5, symbol: null },
@@ -108,5 +118,83 @@ describe("RiskPanel", () => {
     getRisk.mockRejectedValue(new Error("down"));
     const { container } = render(<RiskPanel refreshKey={0} symbol="SPY" />);
     await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  it("says what a bad day costs, and how much kinder the bell curve is", async () => {
+    getRisk.mockResolvedValue(DATA);
+    const { container } = render(<RiskPanel refreshKey={0} symbol="SPY" />);
+
+    expect(await screen.findByText("Bad day starts at")).toBeInTheDocument();
+    expect(screen.getByText("Bad day starts at").nextSibling).toHaveTextContent("2.09%");
+    expect(screen.getByText("Average bad day").nextSibling).toHaveTextContent("3.12%");
+    expect(screen.getByText(/A bell curve fitted to the same days puts the average bad day at 2.05%/)).toHaveTextContent(
+      "1.07% kinder than what happened"
+    );
+    expect(screen.getByText(/the average works out at 9.88%/)).toBeInTheDocument();
+    // Sixty days cannot test the figure, and the panel says so rather than implying it has been tested.
+    expect(screen.getByText(/needs 310 days of returns/)).toBeInTheDocument();
+    expect(screen.queryByText("How often it was wrong")).not.toBeInTheDocument();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("reports each of the three tests when there are enough days to run them", async () => {
+    getRisk.mockResolvedValue({
+      ...DATA,
+      tail: {
+        ...DATA.tail,
+        daysUsed: 420,
+        backtest: {
+          days: 170, breaches: 14, expectedBreaches: 4.25, windowDays: 250,
+          countStatistic: 12.4, countOk: false,
+          clusterStatistic: 0.9, clusterOk: true,
+          shortfallZ: -1.4, shortfallOk: false,
+        },
+      },
+    });
+    const { container } = render(<RiskPanel refreshKey={0} symbol="SPY" />);
+
+    expect(await screen.findByText("How often it was wrong")).toBeInTheDocument();
+    expect(screen.getByText(/14 of 170 days fell further than the figure, against 4.25 expected/)).toHaveTextContent(
+      "Too far out to be luck"
+    );
+    expect(screen.getByText(/The days it missed were spread out/)).toBeInTheDocument();
+    expect(screen.getByText(/the losses were deeper than the average above said/)).toBeInTheDocument();
+    expect(screen.getAllByText("Does not hold up")).toHaveLength(2);
+    expect(screen.getAllByText("Holds up")).toHaveLength(1);
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("says a tail needs more days rather than showing one from too few", async () => {
+    getRisk.mockResolvedValue({
+      ...DATA,
+      tail: { ...DATA.tail, daysUsed: 12, observed: null, normal: null, tenDayShortfall: null },
+    });
+    render(<RiskPanel refreshKey={0} symbol="SPY" />);
+
+    expect(await screen.findByText(/need 40 days of returns before there is a tail to average/)).toHaveTextContent(
+      "this window has 12"
+    );
+    expect(screen.queryByText("Bad day starts at")).not.toBeInTheDocument();
+  });
+
+  it("drops the depth test when nothing ever breached", async () => {
+    getRisk.mockResolvedValue({
+      ...DATA,
+      tail: {
+        ...DATA.tail,
+        daysUsed: 420,
+        backtest: {
+          days: 170, breaches: 0, expectedBreaches: 4.25, windowDays: 250,
+          countStatistic: 8.6, countOk: false,
+          clusterStatistic: 0, clusterOk: true,
+          shortfallZ: null, shortfallOk: true,
+        },
+      },
+    });
+    render(<RiskPanel refreshKey={0} symbol="SPY" />);
+
+    expect(await screen.findByText(/0 of 170 days fell further/)).toBeInTheDocument();
+    // Nothing breached, so there is nothing to say about how deep the misses were.
+    expect(screen.queryByText("How deep the misses were")).not.toBeInTheDocument();
   });
 });

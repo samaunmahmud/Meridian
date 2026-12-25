@@ -32,6 +32,111 @@ function fallStory(drawdown) {
     : `${fall}. It is now ${pct(Math.abs(drawdown.current))} below its highest point.`;
 }
 
+// The three published tests, in words a person can act on. `ok` true means the history is consistent with the figure.
+const TESTS = {
+  count: {
+    title: "How often it was wrong",
+    ok: (b) => `${b.breaches} of ${b.days} days fell further than the figure, against ${b.expectedBreaches} expected. That is within chance.`,
+    bad: (b) => `${b.breaches} of ${b.days} days fell further than the figure, against ${b.expectedBreaches} expected. Too far out to be luck, so the figure is the wrong size.`,
+  },
+  cluster: {
+    title: "Whether bad days came together",
+    ok: () => "The days it missed were spread out, which is what an honest figure looks like.",
+    bad: () => "The days it missed arrived in a run. A figure worked out from calm days is slow to notice a storm.",
+  },
+  shortfall: {
+    title: "How deep the misses were",
+    ok: () => "On the days it was wrong, the losses were about as deep as the average above said they would be.",
+    bad: () => "On the days it was wrong, the losses were deeper than the average above said they would be.",
+  },
+};
+
+function TestRow({ id, ok, text }) {
+  const words = TESTS[id];
+  return (
+    <li className="flex gap-3 py-3">
+      <span
+        aria-hidden="true"
+        className={`shrink-0 grid place-items-center w-7 h-7 rounded-full ${ok ? "bg-panel-2 text-muted" : "bg-accent-dim text-accent"}`}
+      >
+        <Icon name={ok ? "check" : "info"} size={14} strokeWidth={2.2} />
+      </span>
+      <div className="min-w-0">
+        <div className="text-sm font-semibold">
+          {words.title}
+          <span className={`ml-2 text-xs font-medium ${ok ? "text-muted" : "text-accent"}`}>{ok ? "Holds up" : "Does not hold up"}</span>
+        </div>
+        <p className="text-xs text-muted mt-0.5">{text}</p>
+      </div>
+    </li>
+  );
+}
+
+// What the worst days cost, how the bell curve's answer compares, and whether the history backs the figure up.
+function BadDays({ tail }) {
+  const { observed, normal, backtest } = tail;
+  if (!observed) {
+    return (
+      <div className="mt-5">
+        <h3 className="text-sm font-semibold">On a bad day</h3>
+        <p className="text-xs text-muted mt-0.5">
+          The worst {tail.tailPercent}% of days need {tail.daysNeeded} days of returns before there is a tail to average; this window has {tail.daysUsed}. One
+          bad afternoon is a fact about that afternoon, not about your portfolio.
+        </p>
+      </div>
+    );
+  }
+  const gap = normal ? observed.expectedShortfall - normal.expectedShortfall : null;
+  return (
+    <div className="mt-5">
+      <h3 className="text-sm font-semibold">On a bad day</h3>
+      <p className="text-xs text-muted mt-0.5 mb-3">
+        Volatility describes an ordinary day. These two describe the worst {tail.tailPercent}% of them, measured from the {tail.daysUsed} days you actually had.
+      </p>
+      <dl className="grid grid-cols-2 gap-3">
+        <Stat label="Bad day starts at" value={pct(observed.valueAtRisk)} sub={`Worst ${tail.tailPercent}% of days`} />
+        <Stat label="Average bad day" value={pct(observed.expectedShortfall)} sub="Once you are in them" />
+      </dl>
+      <p className="text-xs text-muted mt-3">
+        {normal ? (
+          <>
+            A bell curve fitted to the same days puts the average bad day at {pct(normal.expectedShortfall)}
+            {gap > 0.005
+              ? `, ${pct(gap)} kinder than what happened. Real markets have fatter tails than the curve, which is why the figure above is the measured one.`
+              : `, about the same as what happened. These days were close to a bell curve.`}
+          </>
+        ) : (
+          "Your value never moved over this window, so there is nothing to fit a curve to."
+        )}{" "}
+        Over ten such days in a row, the average works out at {pct(tail.tenDayShortfall)} by the square-root-of-time rule, which assumes each day is independent
+        of the last. A crisis is exactly when that assumption breaks.
+      </p>
+
+      <h4 className="text-sm font-semibold mt-5">Does the figure hold up?</h4>
+      {backtest ? (
+        <>
+          <p className="text-xs text-muted mt-0.5">
+            Each of the last {backtest.days} days was forecast from the {backtest.windowDays} days before it, and then checked against what that day did. Nothing
+            in a forecast had seen the day it was forecasting.
+          </p>
+          <ul className="divide-y divide-line">
+            <TestRow id="count" ok={backtest.countOk} text={TESTS.count[backtest.countOk ? "ok" : "bad"](backtest)} />
+            <TestRow id="cluster" ok={backtest.clusterOk} text={TESTS.cluster[backtest.clusterOk ? "ok" : "bad"](backtest)} />
+            {backtest.shortfallZ != null && (
+              <TestRow id="shortfall" ok={backtest.shortfallOk} text={TESTS.shortfall[backtest.shortfallOk ? "ok" : "bad"](backtest)} />
+            )}
+          </ul>
+        </>
+      ) : (
+        <p className="text-xs text-muted mt-0.5">
+          Testing the figure against days it has not seen needs {tail.backtestDaysNeeded} days of returns: a long window to forecast from, and enough days
+          after it to judge the forecast on. This window has {tail.daysUsed}, so the figure above is untested.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function betaStory(benchmark) {
   if (benchmark?.beta == null) return null;
   const { symbol, beta } = benchmark;
@@ -119,7 +224,7 @@ export default function RiskPanel({ refreshKey, symbol, onSelect }) {
   if (failed && !data) return null;
 
   const waiting = data && data.dailyReturns < data.daysNeeded;
-  const { drawdown, benchmark, checks } = data ?? {};
+  const { drawdown, benchmark, checks, tail } = data ?? {};
   const beta = betaStory(benchmark);
 
   return (
@@ -167,6 +272,8 @@ export default function RiskPanel({ refreshKey, symbol, onSelect }) {
               )}
             </div>
           )}
+
+          {tail && <BadDays tail={tail} />}
 
           {beta && <p className="text-sm text-muted mt-4">{beta}</p>}
 

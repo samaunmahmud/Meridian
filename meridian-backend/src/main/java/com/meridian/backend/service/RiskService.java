@@ -7,7 +7,9 @@ import com.meridian.backend.dto.RiskResponse.Benchmark;
 import com.meridian.backend.dto.RiskResponse.Check;
 import com.meridian.backend.dto.RiskResponse.CheckId;
 import com.meridian.backend.dto.RiskResponse.Drawdown;
+import com.meridian.backend.dto.RiskResponse.Estimate;
 import com.meridian.backend.dto.RiskResponse.Point;
+import com.meridian.backend.dto.RiskResponse.Tail;
 import com.meridian.backend.exception.TickerNotFoundException;
 import com.meridian.backend.market.MarketCalendar;
 import com.meridian.backend.model.AssetType;
@@ -45,6 +47,15 @@ public class RiskService {
 
     /** About a month of trading. Yearly figures from a few days swing wildly, so they are not shown at all. */
     public static final int MIN_DAILY_RETURNS = 20;
+    /**
+     * Expected Shortfall averages the worst {@code floor(n * 2.5%)} days, so below 40 days there is no tail to
+     * average: the figure would be one day, which is a fact about that day and not about the portfolio.
+     */
+    public static final int MIN_TAIL_RETURNS = 40;
+    /** Each tail forecast in the backtest is based on this many past days, the usual length for a daily VaR window. */
+    public static final int TAIL_WINDOW = 250;
+    /** And it is only reported once this many days have been forecast and checked; fewer settles nothing. */
+    public static final int MIN_BACKTEST_DAYS = 60;
     // Rules of thumb, not advice: the report shows each limit next to the value it was compared with.
     public static final BigDecimal MAX_SINGLE_HOLDING = new BigDecimal("25");
     public static final BigDecimal MIN_EFFECTIVE_HOLDINGS = new BigDecimal("5");
@@ -104,7 +115,42 @@ public class RiskService {
                 riskFreePercent,
                 drawdown(times, growth),
                 ticker == null ? null : benchmark(ticker, times, growth, closes),
+                tail(daily),
                 checks(user, valuation));
+    }
+
+    /**
+     * What the worst 2.5% of days cost, from the days themselves and from a bell curve over the same days, with the
+     * three published tests of whether the figure survives days it had not seen. Null until there are enough days.
+     */
+    private static Tail tail(double[] daily) {
+        double level = TailRisk.BASEL_TAIL;
+        BigDecimal levelPercent = BigDecimal.valueOf(level).multiply(HUNDRED).stripTrailingZeros();
+        if (daily.length < MIN_TAIL_RETURNS) {
+            return new Tail(levelPercent, daily.length, MIN_TAIL_RETURNS, null, null, null, null,
+                    TAIL_WINDOW + MIN_BACKTEST_DAYS);
+        }
+        TailRisk.Estimate observed = TailRisk.historical(daily, level);
+        TailRisk.Estimate normal = TailRisk.gaussian(daily, level);
+        if (observed == null) {
+            return new Tail(levelPercent, daily.length, MIN_TAIL_RETURNS, null, null, null, null,
+                    TAIL_WINDOW + MIN_BACKTEST_DAYS);
+        }
+        TailRisk.Backtest backtest = daily.length >= TAIL_WINDOW + MIN_BACKTEST_DAYS
+                ? TailRisk.backtest(daily, level, TAIL_WINDOW) : null;
+        return new Tail(levelPercent, daily.length, MIN_TAIL_RETURNS,
+                estimate(observed), estimate(normal),
+                percent(TailRisk.scaleOverDays(observed.expectedShortfall(), 10)),
+                backtest == null ? null : new RiskResponse.Backtest(
+                        backtest.days(), backtest.breaches(), round(backtest.expectedBreaches()), TAIL_WINDOW,
+                        round(backtest.kupiecLr()), !backtest.countRejected(),
+                        round(backtest.independenceLr()), !backtest.clusteringRejected(),
+                        backtest.esZ2() == null ? null : round(backtest.esZ2()), !backtest.shortfallRejected()),
+                TAIL_WINDOW + MIN_BACKTEST_DAYS);
+    }
+
+    private static Estimate estimate(TailRisk.Estimate e) {
+        return e == null ? null : new Estimate(percent(e.valueAtRisk()), percent(e.expectedShortfall()));
     }
 
     private static Drawdown drawdown(List<Instant> times, double[] growth) {
