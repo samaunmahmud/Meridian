@@ -44,6 +44,7 @@ const RiskPanel = lazy(() => import("./components/RiskPanel"));
 const MirrorPanel = lazy(() => import("./components/MirrorPanel"));
 const RealReturnPanel = lazy(() => import("./components/RealReturnPanel"));
 const StopCheckPanel = lazy(() => import("./components/StopCheckPanel"));
+const ConcentrationPanel = lazy(() => import("./components/ConcentrationPanel"));
 
 const TITLES = {
   home: "Home",
@@ -409,6 +410,9 @@ export default function App() {
                   {/* Meridian lets you set a stop; this says whether the number you typed survives
                       the share's own ordinary movement. */}
                   <StopCheckPanel refreshKey={refreshKey} />
+                  {/* Risk above reads price histories, which cannot show that a fund and a share
+                      held beside it are partly the same company. This opens the funds up. */}
+                  <ConcentrationPanel refreshKey={refreshKey} />
                   {/* The score is above; this is the behaviour behind it. */}
                   <MirrorPanel refreshKey={refreshKey} />
                   <RebalancePanel refreshKey={refreshKey} onTrade={handleTrade} />

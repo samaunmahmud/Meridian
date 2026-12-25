@@ -29,6 +29,12 @@ public class Ticker {
     @Column(name = "dividends_checked_at")
     private Instant dividendsCheckedAt;
 
+    // A basket rather than a company: an ETF, an index fund. Only the look-through reads this; it
+    // deliberately does not affect market hours, polling or dividends, all of which treat a fund
+    // exactly as they treat a share, which is what it is from their point of view.
+    @Column(name = "is_fund", nullable = false)
+    private boolean fund = false;
+
     public Ticker() {
     }
 
@@ -45,6 +51,14 @@ public class Ticker {
 
     public Long getId() {
         return id;
+    }
+
+    public boolean isFund() {
+        return fund;
+    }
+
+    public void setFund(boolean fund) {
+        this.fund = fund;
     }
 
     public String getSymbol() {

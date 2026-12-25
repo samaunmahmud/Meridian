@@ -7,7 +7,8 @@ import { demoEstimate } from "./executionCost";
 import { mirror as behaviourMirror } from "./mirror";
 import { matched as matchedBenchmark, moneyWeighted } from "./realReturn";
 import { judge as judgeStop } from "./stops";
-import { priceAt, TICKERS } from "./prices";
+import { CONSTITUENTS, FUNDS, priceAt, PUBLISHED_ON, TICKERS } from "./prices";
+import { lookThrough } from "./lookThrough";
 import { taxReport } from "./tax";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -623,6 +624,68 @@ export function createExchange(clock = Date.now) {
     return bars;
   }
 
+  /**
+   * What the account actually owns once the funds in it are opened up.
+   *
+   * The demo's fund list is deliberately partial, so this returns a range for the effective number
+   * of holdings rather than a number, exactly as the server does against a real provider's feed.
+   */
+  function concentration() {
+    const now = clock();
+    const rows = [...positions()].map(([symbol, p]) => ({ symbol, value: p.quantity * priceAt(symbol, now) }));
+    const funds = {};
+    for (const { symbol } of rows) {
+      if (FUNDS.has(symbol)) funds[symbol] = CONSTITUENTS[symbol] ?? [];
+    }
+    const look = lookThrough(rows, funds);
+    const percent = (x) => round(x * 100);
+    const name = (symbol) => (TICKERS.find((t) => t.symbol === symbol) ?? { name: symbol }).name;
+    const biggest = look.exposures[0] ?? null;
+    // One decimal in the prose, matching the screen: the second place would read as a measurement
+    // on a figure whose range is often several whole companies wide.
+    const count = (x) => x.toFixed(1);
+    const spread = look.holdings.certain
+      ? `Your money behaves like ${count(look.holdings.atLeast)} separate companies`
+      : `Your money behaves like somewhere between ${count(look.holdings.atLeast)} and ${count(look.holdings.atMost)} separate companies`;
+    const from = ` across ${rows.length} ${rows.length === 1 ? "position" : "positions"}.`;
+    const headline = rows.length === 0
+      ? "Nothing is held, so there is nothing to see through."
+      : !biggest || biggest.share < 0.1
+        ? spread + from
+        : `${spread}${from} At least ${percent(biggest.share).toFixed(1)}% of it is ${name(biggest.symbol)}`
+          + `${biggest.through === "BOTH" ? ", which you hold directly and again inside a fund" : ""}.`;
+    return {
+      invested: round(look.invested),
+      seenThrough: percent(look.seenThrough),
+      unattributed: percent(look.unattributed),
+      positions: rows.length,
+      holdsAtLeast: round(look.holdings.atLeast),
+      holdsAtMost: round(look.holdings.atMost),
+      certain: look.holdings.certain,
+      exposures: look.exposures.map((e) => ({
+        symbol: e.symbol, name: name(e.symbol), share: percent(e.share),
+        value: round(e.value), direct: round(e.direct), inside: round(e.inside),
+        twice: e.through === "BOTH",
+      })),
+      overlaps: look.overlaps.map((o) => ({ one: o.one, other: o.other, atLeastShared: percent(o.atLeastShared) })),
+      funds: Object.keys(funds).map((symbol) => ({
+        symbol,
+        name: name(symbol),
+        covered: percent(funds[symbol].reduce((total, c) => total + c.weight, 0)),
+        asOf: funds[symbol].length ? PUBLISHED_ON : null,
+        source: funds[symbol].length ? "The demo's made-up fund list" : null,
+        companies: funds[symbol].length,
+      })),
+      headline,
+      limitation:
+        "Shares are floors, not estimates: money inside a fund whose constituents are not loaded could "
+        + "hold more of the same companies, so every figure here can only go up as more is loaded. "
+        + "The effective number of holdings is a range for the same reason, and the two ends meet "
+        + "only when every fund held is fully known. Concentration is not by itself a mistake \u2014 a "
+        + "deliberate bet is still a bet. What this rules out is holding one by accident.",
+    };
+  }
+
   /** Whether the stops on the open orders are far enough away to survive each share's movement. */
   function stopCheck(days) {
     const over = Math.max(1, Math.min(250, Number(days) || 20));
@@ -675,7 +738,7 @@ export function createExchange(clock = Date.now) {
   }
 
   return {
-    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions, realReturn, stopCheck,
+    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions, realReturn, stopCheck, concentration,
     mirror: behaviour,
     subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
     status: () => ({ stocks: marketStatus(clock()), crypto: { open: true, nextOpen: null, nextClose: null } }),
