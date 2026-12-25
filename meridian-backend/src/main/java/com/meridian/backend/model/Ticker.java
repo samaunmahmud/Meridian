@@ -1,6 +1,7 @@
 package com.meridian.backend.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.Instant;
 
@@ -33,6 +34,7 @@ public class Ticker {
     // deliberately does not affect market hours, polling or dividends, all of which treat a fund
     // exactly as they treat a share, which is what it is from their point of view.
     @Column(name = "is_fund", nullable = false)
+    @ColumnDefault("0")
     private boolean fund = false;
 
     public Ticker() {
