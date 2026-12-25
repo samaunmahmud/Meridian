@@ -202,9 +202,14 @@ def take(chrome: Chrome, shot: dict, url: str, theme: str, out: Path) -> Path:
     if shot.get("region"):
         chrome.evaluate(FIND_REGION % (json.dumps(shot["region"]), "el.scrollIntoView({ block: 'start' }); return true;"))
         chrome.evaluate(SETTLE % 1200)
+        # Page coordinates, not viewport ones. captureBeyondViewport reads the clip against the
+        # whole page, so a rect taken after scrollIntoView -- where the element sits at viewport y
+        # of about zero while its page y is hundreds down -- clips the top of the page instead of
+        # the panel. That failure is quiet: it produces a real screenshot of the wrong thing.
         box = chrome.evaluate(FIND_REGION % (json.dumps(shot["region"]),
                                              "const r = el.getBoundingClientRect();"
-                                             " return { x: r.x, y: r.y, width: r.width, height: r.height };"))
+                                             " return { x: r.x + window.scrollX, y: r.y + window.scrollY,"
+                                             " width: r.width, height: r.height };"))
         if not box:
             raise RuntimeError(f"no region called {shot['region']}")
         pad = 16
