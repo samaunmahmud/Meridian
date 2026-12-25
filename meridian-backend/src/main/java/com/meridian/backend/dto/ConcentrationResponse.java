@@ -17,6 +17,9 @@ import java.util.List;
  * @param exposures     every company, largest share first
  * @param overlaps      pairs of funds held together and the weight they are known to share
  * @param funds         what is on record for each fund held, and what is missing
+ * @param finding       the one thing worth saying about the concentration, or null if nothing
+ *                      stands out. Separate from {@code headline} so a screen that already shows
+ *                      the spread does not print it twice.
  */
 public record ConcentrationResponse(BigDecimal invested,
                                     BigDecimal seenThrough,
@@ -28,6 +31,7 @@ public record ConcentrationResponse(BigDecimal invested,
                                     List<Exposure> exposures,
                                     List<Overlap> overlaps,
                                     List<FundCover> funds,
+                                    String finding,
                                     String headline,
                                     String limitation) {
 

@@ -23,9 +23,10 @@ const report = (overrides = {}) => ({
   ],
   overlaps: [],
   funds: [{ symbol: "SPY", name: "S&P 500 ETF", covered: 26, asOf: "2026-11-28", source: "A list", companies: 5 }],
+  finding: "At least 24.84% of your money is NVIDIA, which you hold directly and again inside a fund.",
   headline:
-    "Your money behaves like somewhere between 2.96 and 7.08 separate companies across 5 positions. "
-    + "At least 24.84% of it is NVIDIA, which you hold directly and again inside a fund.",
+    "Your money behaves like somewhere between 3.0 and 7.1 separate companies across 5 positions. "
+    + "At least 24.84% of your money is NVIDIA, which you hold directly and again inside a fund.",
   limitation: LIMITATION,
   ...overrides,
 });
@@ -71,7 +72,7 @@ describe("ConcentrationPanel", () => {
     render(<ConcentrationPanel refreshKey={1} />);
 
     await screen.findByText(/^3\.0 to 7\.1/);
-    expect(screen.getByText(/26\.0% of it is inside funds nothing is loaded for/i)).toBeTruthy();
+    expect(screen.getByText(/26\.0% of it is in parts of funds nobody has loaded/i)).toBeTruthy();
   });
 
   it("marks a share that is held directly and again inside a fund", async () => {
@@ -103,6 +104,17 @@ describe("ConcentrationPanel", () => {
     render(<ConcentrationPanel refreshKey={1} />);
 
     await screen.findByText(/SPY and QQQ share at least 20\.5% by weight/i);
+  });
+
+  it("does not print the range twice", async () => {
+    getConcentration.mockResolvedValue(report());
+
+    render(<ConcentrationPanel refreshKey={1} />);
+
+    await screen.findByText(/^3\.0 to 7\.1/);
+    // The headline repeats the range the block states in large type. Only one of them belongs here.
+    expect(screen.queryByText(/behaves like somewhere between/i)).toBeNull();
+    expect(screen.getAllByText(/3\.0 to 7\.1/)).toHaveLength(1);
   });
 
   it("keeps the caveat on screen", async () => {

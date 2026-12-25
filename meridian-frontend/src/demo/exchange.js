@@ -648,12 +648,19 @@ export function createExchange(clock = Date.now) {
       ? `Your money behaves like ${count(look.holdings.atLeast)} separate companies`
       : `Your money behaves like somewhere between ${count(look.holdings.atLeast)} and ${count(look.holdings.atMost)} separate companies`;
     const from = ` across ${rows.length} ${rows.length === 1 ? "position" : "positions"}.`;
-    const headline = rows.length === 0
-      ? "Nothing is held, so there is nothing to see through."
-      : !biggest || biggest.share < 0.1
-        ? spread + from
-        : `${spread}${from} At least ${percent(biggest.share).toFixed(1)}% of it is ${name(biggest.symbol)}`
+    // Kept apart from the headline: the panel shows the range in large type already, so repeating
+    // the same sentence under it would say everything twice.
+    const finding =
+      !biggest || biggest.share < 0.1
+        ? null
+        : `At least ${percent(biggest.share).toFixed(1)}% of your money is ${name(biggest.symbol)}`
           + `${biggest.through === "BOTH" ? ", which you hold directly and again inside a fund" : ""}.`;
+    const headline =
+      rows.length === 0
+        ? "Nothing is held, so there is nothing to see through."
+        : finding === null
+          ? spread + from
+          : `${spread}${from} ${finding}`;
     return {
       invested: round(look.invested),
       seenThrough: percent(look.seenThrough),
@@ -676,6 +683,7 @@ export function createExchange(clock = Date.now) {
         source: funds[symbol].length ? "The demo's made-up fund list" : null,
         companies: funds[symbol].length,
       })),
+      finding,
       headline,
       limitation:
         "Shares are floors, not estimates: money inside a fund whose constituents are not loaded could "
@@ -727,6 +735,7 @@ export function createExchange(clock = Date.now) {
       stops: rows,
       insideTheNoise: inside,
       days: over,
+      finding,
       headline,
       limitation:
         "These say how often ordinary movement would reach the stop, from this share's own record and " +

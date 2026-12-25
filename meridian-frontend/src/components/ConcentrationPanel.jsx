@@ -30,7 +30,7 @@ function Spread({ data }) {
       </p>
       <p className="mt-1 text-xs text-dim">
         across {data.positions} {data.positions === 1 ? "position" : "positions"}
-        {!data.certain && ` · ${percent(data.unattributed)} of it is inside funds nothing is loaded for`}
+        {!data.certain && ` · ${percent(data.unattributed)} of it is in parts of funds nobody has loaded`}
       </p>
     </div>
   );
@@ -108,9 +108,11 @@ export default function ConcentrationPanel({ refreshKey }) {
         <Skeleton className="h-56 w-full" />
       ) : (
         <>
-          <p className="text-base">{data.headline}</p>
+          {/* The finding, not the headline: the block below already says the range in large type,
+              and printing the headline here would say the same sentence twice. */}
+          {data.finding && <p className="text-base">{data.finding}</p>}
 
-          <div className="mt-4">
+          <div className={data.finding ? "mt-4" : ""}>
             <Spread data={data} />
           </div>
 

@@ -130,14 +130,31 @@ public class ConcentrationService {
                 round(look.holdings().atLeast()), round(look.holdings().atMost()),
                 look.holdings().certain(),
                 List.copyOf(exposures), List.copyOf(overlaps), List.copyOf(covers),
-                headline(look, positions.size(), names), LIMITATION);
+                finding(look, names), headline(look, positions.size(), names), LIMITATION);
+    }
+
+    /**
+     * The one thing worth saying, or null when nothing stands out.
+     *
+     * <p>Kept apart from the headline because a screen that already shows the range in large type
+     * would otherwise print the same sentence twice.
+     */
+    private static String finding(LookThrough.Look look, Map<String, String> names) {
+        LookThrough.Exposure biggest = look.exposures().isEmpty() ? null : look.exposures().get(0);
+        if (biggest == null || biggest.share() < LARGE) {
+            return null;
+        }
+        String doubled = biggest.through() == LookThrough.Through.BOTH
+                ? ", which you hold directly and again inside a fund"
+                : "";
+        return "At least " + percent(biggest.share()).toPlainString() + "% of your money is "
+                + names.getOrDefault(biggest.symbol(), biggest.symbol()) + doubled + ".";
     }
 
     private static String headline(LookThrough.Look look, int positions, Map<String, String> names) {
         if (positions == 0) {
             return "Nothing is held, so there is nothing to see through.";
         }
-        LookThrough.Exposure biggest = look.exposures().isEmpty() ? null : look.exposures().get(0);
         // One decimal in the prose, matching the screen. Two would read as a measurement, and the
         // second place is meaningless on a figure whose range is often several whole companies wide.
         String spread = look.holdings().certain()
@@ -145,15 +162,9 @@ public class ConcentrationService {
                 : "Your money behaves like somewhere between " + count(look.holdings().atLeast())
                         + " and " + count(look.holdings().atMost()) + " separate companies";
         String from = " across " + positions + (positions == 1 ? " position" : " positions") + ".";
-        if (biggest == null || biggest.share() < LARGE) {
-            return spread + from;
-        }
-        String name = names.getOrDefault(biggest.symbol(), biggest.symbol());
-        String doubled = biggest.through() == LookThrough.Through.BOTH
-                ? ", which you hold directly and again inside a fund"
-                : "";
-        return spread + from + " At least " + percent(biggest.share()).toPlainString() + "% of it is "
-                + name + doubled + ".";
+        String finding = finding(look, names);
+        // The headline stands alone, for anything reading the API rather than the screen.
+        return finding == null ? spread + from : spread + from + " " + finding;
     }
 
     private static BigDecimal percent(double fraction) {

@@ -54,7 +54,10 @@ class ConcentrationTest extends IntegrationTestBase {
         assertThat(biggest.inside()).isEqualByComparingTo("200.00");
         // 1200 of 2000, not the 50% the position list shows.
         assertThat(biggest.share()).isEqualByComparingTo("60.00");
-        assertThat(look.headline()).contains("directly and again inside a fund");
+        assertThat(look.finding()).contains("directly and again inside a fund");
+        // The headline stands alone for anything reading the API rather than the screen, so it
+        // carries the range as well as the finding.
+        assertThat(look.headline()).contains("behaves like").contains("directly and again inside a fund");
     }
 
     @Test
@@ -134,6 +137,7 @@ class ConcentrationTest extends IntegrationTestBase {
         assertThat(look.positions()).isZero();
         assertThat(look.invested()).isEqualByComparingTo("0.00");
         assertThat(look.exposures()).isEmpty();
+        assertThat(look.finding()).isNull();
         assertThat(look.headline()).contains("nothing to see through");
     }
 
