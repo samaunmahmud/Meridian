@@ -106,6 +106,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 | 📊 **Performance** | Realized and unrealized profit and loss, fees paid, win rate, best and worst trade, and a per-stock breakdown. |
 | 🏁 **You vs the market** | Your time-weighted return next to any tracked ticker (SPY by default) over 1W / 1M / 3M / All. Deposits, withdrawals and currency moves don't count as gains. |
 | 🛡️ **Risk** | Volatility, deepest fall, Sharpe and Sortino ratios and beta, worked out from your recorded daily values and explained in plain words, with a chart of how far you have been below your high. Four checks look at how today's money is spread: largest holding, spread, crypto and commission. |
+| 🧾 **Settlement** | A sale's money arrives the day after the trade, not on the fill. Meridian shows how much of your cash has actually settled, what is still on its way and when each piece lands — and flags the trades where a real cash account would have recorded a good faith violation for selling something bought with money that had not arrived. US equities moved to T+1 in May 2024; the UK, the EU and Switzerland follow on 11 October 2027, and both cycles are modelled by trade date. |
 | ⚖️ **Target allocation** | Set what share of the portfolio each stock should be. Meridian shows the drift and the trades that bring it back, each opening the trade form already filled in. |
 | 📝 **Notes and target prices** | Why you're watching a stock and the price you'd buy at. The watchlist shows how far each stock is from your target, and a price alert can tell you when it gets there. |
 | 🔔 **Alerts and emails** | Price and percentage-move alerts, plus emails when an alert fires or a queued order fills or is rejected (confirmed addresses only). |
@@ -188,6 +189,7 @@ A paper-trading app is still a ledger, and a race in money code doesn't crash; i
 - **Invariants checked after load.** [`invariants.sql`](scripts/load-test/invariants.sql) checks that every user's cash equals their deposits plus their ledger, and every holding equals filled buys minus filled sells. Both must report 0 mismatches.
 - **Real-MySQL tests in CI.** `MySqlConcurrencyTest` fires simultaneous orders from one account at a real MySQL 8.4, because the in-memory H2 used by the other tests can't show the bug.
 - **Reservations, not hopes.** A pending limit buy holds its money and commission; a queued market buy holds the last price plus a 10% cushion and is rejected (never overdrawn) if the stock opens beyond it.
+- **Settlement, read honestly.** Meridian pays out instantly, so the settlement report replays the trade history as a cash brokerage account would and says what has actually settled. The split is built from the same transaction rows the balance is, so settled plus unsettled always comes back to the cash the account holds ([docs/settlement.md](docs/settlement.md)).
 - **No trading on old prices.** Market orders, recurring buys and conversions refuse to run on a stale price or exchange rate (HTTP 503 with the reason).
 
 ## Security
@@ -403,6 +405,7 @@ Every endpoint except sign-up, login, password reset and health needs the sessio
 | `GET` | `/api/portfolio/performance` | Realized and unrealized P/L, fees, win rate, per-stock breakdown |
 | `GET` | `/api/portfolio/benchmark?symbol=SPY&range=1M` | Your time-weighted return against a ticker |
 | `GET` | `/api/portfolio/risk?symbol=SPY&range=ALL` | Volatility, drawdown, Sharpe, Sortino, beta against a ticker (optional), and checks on how the money is spread |
+| `GET` | `/api/portfolio/settlement` | Settled and unsettled cash, money still on its way, and any good faith violations in the history |
 | `GET` / `PUT` | `/api/portfolio/rebalance`, `/api/portfolio/targets` | Drift from your target allocation and the trades to fix it; set the targets |
 | `POST` / `GET` | `/api/orders`, `/api/orders/open` | Place an order; order history; open orders |
 | `PUT` / `DELETE` | `/api/orders/{id}`, `/api/orders/{id}/note` | Edit a pending order (cancel and replace in one transaction), cancel it, or set its note |
@@ -503,6 +506,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 - **Browser demo (December 2026):** the whole app with a working exchange and no server. Charts now load only when opened, which cut the first JavaScript download from 263 KB to 141 KB (gzipped).
 - **The sky over New York (December 2026):** a new home screen, colours and type, built around the exchange's clock.
 - **Linked exits (December 2026):** a take-profit and a stop-loss on the same shares, on their own or attached to a buy.
+- **Settlement (December 2026):** what the cash is really worth once T+1 is taken into account, and the good faith violations a real cash account would have recorded.
 - **Risk report (December 2026):** volatility, drawdown, Sharpe, Sortino, beta and checks on how the money is spread.
 
 ### What v1.0.0 contains

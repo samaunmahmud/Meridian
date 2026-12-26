@@ -11,6 +11,7 @@ import com.meridian.backend.dto.PortfolioSnapshotResponse;
 import com.meridian.backend.dto.RebalanceResponse;
 import com.meridian.backend.dto.ReplaceOrderRequest;
 import com.meridian.backend.dto.RiskResponse;
+import com.meridian.backend.dto.SettlementResponse;
 import com.meridian.backend.dto.TargetsRequest;
 import com.meridian.backend.dto.TransactionResponse;
 import com.meridian.backend.dto.WithdrawRequest;
@@ -21,6 +22,7 @@ import com.meridian.backend.service.PerformanceService;
 import com.meridian.backend.service.PortfolioService;
 import com.meridian.backend.service.RebalanceService;
 import com.meridian.backend.service.RiskService;
+import com.meridian.backend.service.SettlementService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,16 +37,19 @@ public class PortfolioController {
     private final BenchmarkService benchmarkService;
     private final RebalanceService rebalanceService;
     private final RiskService riskService;
+    private final SettlementService settlementService;
     private final IdempotencyService idempotency;
 
     public PortfolioController(PortfolioService portfolioService, PerformanceService performanceService,
                                BenchmarkService benchmarkService, RebalanceService rebalanceService,
-                               RiskService riskService, IdempotencyService idempotency) {
+                               RiskService riskService, SettlementService settlementService,
+                               IdempotencyService idempotency) {
         this.portfolioService = portfolioService;
         this.performanceService = performanceService;
         this.benchmarkService = benchmarkService;
         this.rebalanceService = rebalanceService;
         this.riskService = riskService;
+        this.settlementService = settlementService;
         this.idempotency = idempotency;
     }
 
@@ -77,6 +82,13 @@ public class PortfolioController {
     public RiskResponse getRisk(@AuthenticationPrincipal User user, @RequestParam(required = false) String symbol,
                                 @RequestParam(required = false) String range) {
         return riskService.report(user, symbol, range);
+    }
+
+    // What the cash is really worth once settlement is taken into account, and where the history spent money
+    // that had not arrived yet. Read-only: nothing here holds an order up.
+    @GetMapping("/portfolio/settlement")
+    public SettlementResponse getSettlement(@AuthenticationPrincipal User user) {
+        return settlementService.report(user);
     }
 
     @GetMapping("/portfolio/rebalance")

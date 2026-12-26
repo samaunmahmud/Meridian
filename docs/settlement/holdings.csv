@@ -1,0 +1,8 @@
+# Shares the account already held before the first trade below, so a sale has something to sell.
+# These lots were paid for long ago: the money behind them has settled.
+# Columns: symbol,quantity
+symbol,quantity
+ACME,100
+DELT,50
+FOXT,20
+HOTL,10
