@@ -33,17 +33,20 @@ class OrderPlacement {
     private final OrderReservations reservations;
     private final TradeExecutor executor;
     private final ExecutionModel executionModel;
+    private final TradingMetrics metrics;
 
     OrderPlacement(OrderRepository orderRepository,
                    TradePrices prices,
                    OrderReservations reservations,
                    TradeExecutor executor,
-                   ExecutionModel executionModel) {
+                   ExecutionModel executionModel,
+                   TradingMetrics metrics) {
         this.orderRepository = orderRepository;
         this.prices = prices;
         this.reservations = reservations;
         this.executor = executor;
         this.executionModel = executionModel;
+        this.metrics = metrics;
     }
 
     // The order is saved first (so BUY/SELL/FEE transactions can reference
@@ -56,6 +59,7 @@ class OrderPlacement {
         // A market order does not get the price on the screen: it crosses the spread, and a large one
         // moves the market against itself. Both are estimated from this ticker's own trading days.
         ExecutionCosts.Cost cost = executionModel.costOf(ticker, type, quantity, currentPrice);
+        metrics.executionCost(cost.totalBps());
         BigDecimal fillPrice = cost.fillPrice();
         Instant executedAt = Instant.now();
         Order order = new Order(portfolio, ticker, type, quantity, fillPrice, executedAt);

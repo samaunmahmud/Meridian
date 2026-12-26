@@ -28,6 +28,11 @@ public class PriceWebSocketHandler extends TextWebSocketHandler {
     // once, and broadcasts do come from several threads (price and FX polls, alerts, order fills).
     private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
 
+    /** How many browsers are connected right now, for the metrics gauge. */
+    public int sessionCount() {
+        return sessions.size();
+    }
+
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         sessions.put(session.getId(),

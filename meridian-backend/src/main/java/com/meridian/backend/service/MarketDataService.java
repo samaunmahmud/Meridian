@@ -47,6 +47,7 @@ public class MarketDataService {
     private final Clock clock;
     private final MoversService moversService;
     private final DailyBarRepository dailyBarRepository;
+    private final TradingMetrics metrics;
 
     // Price history: how much the chart endpoint returns at most when the caller does not say.
     static final int DEFAULT_MAX_POINTS = 2000;
@@ -61,7 +62,8 @@ public class MarketDataService {
                               PendingOrderFiller pendingOrderFiller,
                               Clock clock,
                               MoversService moversService,
-                              DailyBarRepository dailyBarRepository) {
+                              DailyBarRepository dailyBarRepository,
+                              TradingMetrics metrics) {
         this.tickerRepository = tickerRepository;
         this.priceHistoryRepository = priceHistoryRepository;
         this.marketDataProvider = marketDataProvider;
@@ -72,6 +74,12 @@ public class MarketDataService {
         this.clock = clock;
         this.moversService = moversService;
         this.dailyBarRepository = dailyBarRepository;
+        this.metrics = metrics;
+    }
+
+    /** The provider's class name, which is the one thing that identifies it without a new setting. */
+    private String providerName() {
+        return marketDataProvider.getClass().getSimpleName().replace("Provider", "").toLowerCase(java.util.Locale.ROOT);
     }
 
     public void pollAndStore(String symbol, String name, String exchange) {
@@ -97,8 +105,10 @@ public class MarketDataService {
         }
 
         if (price == null) {
+            metrics.providerCall(providerName(), "no_data");
             return; // the provider already logged why there is no price
         }
+        metrics.providerCall(providerName(), "ok");
 
         Instant recordedAt = Instant.now();
         PriceHistory priceHistory = new PriceHistory(ticker, price, recordedAt);

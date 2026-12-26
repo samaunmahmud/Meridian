@@ -88,7 +88,7 @@ Sign up and you get a virtual account. From there:
 | **WebSocket fan-out** | a price update reaches **1,000 connected clients in about 20 ms** |
 | **Database outage** | `/api/health` answers 503 within 5 s; everything works again **2–4 s after MySQL returns**, with nobody signed out |
 | **History clean-up** | 300,000 one-minute prices (208 days) shrank to **about 12,000 rows in 12 s**, with no visible change to any chart |
-| **Tests** | **418 backend (JUnit) + 348 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
+| **Tests** | **423 backend (JUnit) + 348 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
 
 The load numbers come from one 8-core Mac running the load generator, the backend and MySQL together, so treat them as a floor, not production sizing. The scripts and method are in [`scripts/load-test`](scripts/load-test/README.md).
 
@@ -192,6 +192,7 @@ A paper-trading app is still a ledger, and a race in money code doesn't crash; i
 - **Invariants checked after load.** [`invariants.sql`](scripts/load-test/invariants.sql) checks that every user's cash equals their deposits plus their ledger, and every holding equals filled buys minus filled sells. Both must report 0 mismatches.
 - **Real-MySQL tests in CI.** `MySqlConcurrencyTest` fires simultaneous orders from one account at a real MySQL 8.4, because the in-memory H2 used by the other tests can't show the bug.
 - **Reservations, not hopes.** A pending limit buy holds its money and commission; a queued market buy holds the last price plus a 10% cushion and is rejected (never overdrawn) if the stock opens beyond it.
+- **Metrics an operator can act on.** Every order is counted by what happened to it — filled, pending, or refused for want of funds, shares, a fresh price or a working provider — and timed, with p50, p95 and p99 on the scrape. Alongside them: orders waiting to fill, what market orders paid in spread and impact, how much of the price provider's daily allowance is left, and how many browsers are connected. They are on `/actuator/prometheus`, which answers 404 unless the request carries `METRICS_TOKEN`.
 - **No trading on old prices.** Market orders, recurring buys and conversions refuse to run on a stale price or exchange rate (HTTP 503 with the reason).
 - **Execution costs modelled from published work, and checked against an independent implementation.** The spread estimator is Corwin and Schultz (2012) and the volatility that feeds the impact model is what is left in the same high-low ranges once the spread is out of them. Both are checked against `financetoolkit`, a Python package generated from the papers, on a series with overnight gaps: they agree to six figures. [Eight shared examples](meridian-backend/src/test/resources/execution-cost-examples.json) are run by the Java tests and by the browser demo's own copy of the model, so the two cannot drift apart.
 
@@ -383,6 +384,7 @@ Set these in `.env` (Docker) or `meridian-backend/.env` (development).
 | `AUTH_COOKIE_SECURE` | `false` | Set `true` once the site is served over HTTPS |
 | `FORWARD_HEADERS_STRATEGY` | `none` (Docker: `framework`) | Trust `X-Forwarded-*` from a reverse proxy. Leave `none` if the backend is reachable directly |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_STARTTLS`, `MAIL_FROM` | host empty | SMTP settings; with no host, emails are only logged |
+| `METRICS_TOKEN` | empty | Set it to turn on `/actuator/prometheus`; a scrape must send it as `X-Metrics-Token`. Empty means the endpoint answers 404. |
 | `WEB_PORT` | `80` | Host port of the site (Docker) |
 | `SHOW_SQL` | `false` | Print every SQL statement (debugging only) |
 
@@ -498,7 +500,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 
 - Deposits are fake. Real money would need a licensed broker or payment partner and identity checks; that isn't a code change.
 - On Finnhub's free plan, stock and crypto quotes (`BINANCE:<SYMBOL>USDT`) and company news work, but exchange rates and dividends are paid features. Exchange rates therefore come from [Frankfurter](https://frankfurter.dev) (the European Central Bank's daily reference rates, free, no key), refreshed hourly; dividends show none.
-- There is no monitoring or alerting beyond `/api/health` (its `priceFeed` field is what to alert on). The interface has been checked with automated tools and by keyboard, but not with a real screen reader.
+- Metrics are exported for Prometheus to scrape, but nothing scrapes them here and no alerts are wired up: the rules are left to whoever runs it. `/api/health` (its `priceFeed` field) is still what an uptime monitor should watch. The interface has been checked with automated tools and by keyboard, but not with a real screen reader.
 - The risk checks know stocks from crypto but not a fund from a single company, so an index fund counts as one holding. Their limits are rules of thumb.
 - The UK capital gains report is an estimate for practice trades, not tax advice. It assumes a UK resident holding outside an ISA, leaves out losses brought forward and dividend tax, and treats funds like shares, though gains on many US funds (SPY among them) are taxed as income. The allowance and rates are written in `TaxYear.java` and need a new line each April; a year without one shows its gains but no tax. Trades made before December 2026 have no exchange rate saved, so they use the latest one and the page says so.
 - Load numbers come from one laptop. WebSocket sessions live in the memory of one backend, so running several backends behind a load balancer would need shared messaging first.
