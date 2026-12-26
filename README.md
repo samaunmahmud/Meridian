@@ -440,7 +440,7 @@ MERIDIAN_TEST_MYSQL_USER=root MERIDIAN_TEST_MYSQL_PASSWORD=test \
 
 - **Load and consistency.** [`scripts/load-test`](scripts/load-test/README.md) runs many users trading at once and WebSocket fan-out, then checks that cash and shares add up.
 
-CI (`.github/workflows/ci.yml`) runs the backend tests, the MySQL tests, the frontend tests and build, and a Docker image build on every push.
+CI (`.github/workflows/ci.yml`) runs the backend tests, the MySQL tests, the frontend tests and build, a Docker image build, and the independent settlement reference ([`tools/settlement_reference.py`](tools/settlement_reference.py)) on every push.
 
 ## Project structure
 
@@ -526,7 +526,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 | Built | 18 Sep – 11 Oct 2026 |
 | Backend | about 10,000 lines of Java, 13 Flyway migrations |
 | Frontend | about 7,200 lines of React, 49 components |
-| Tests | 316 backend + 210 frontend, plus load and consistency scripts |
+| Tests | 382 backend + 326 frontend, plus load and consistency scripts |
 
 ### If it is picked up again
 
