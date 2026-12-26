@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 @Component
 class PortfolioAccess {
 
-    private static final BigDecimal STARTING_CASH = new BigDecimal("10000.00");
+    static final BigDecimal STARTING_CASH = new BigDecimal("10000.00");
 
     private final PortfolioRepository portfolioRepository;
 

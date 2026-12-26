@@ -98,6 +98,10 @@ class MySqlMigrationTest {
         jdbc.update("insert into users (email, password_hash, created_at) values ('old@example.com', 'x', now(6))");
         jdbc.update("insert into portfolio (user_id, cash_balance, reserved_cash) select id, 100, 0 from users");
         jdbc.update("insert into wallets (portfolio_id, currency, balance) select id, 'EUR', 50 from portfolio");
+        for (String amount : new String[]{"30", "-20"}) { // one stored with the wrong sign, one with the right one
+            jdbc.update("insert into transactions (portfolio_id, type, amount, balance_after, created_at) "
+                    + "select id, 'WITHDRAWAL', " + amount + ", 100, now(6) from portfolio");
+        }
 
         try (ConfigurableApplicationContext app = MySqlTestDatabase.boot()) {
             JdbcTemplate live = app.getBean(JdbcTemplate.class);
@@ -115,6 +119,7 @@ class MySqlMigrationTest {
             assertEquals(1, live.queryForObject("select count(*) from users where email = 'old@example.com'", Integer.class));
             // accounts that existed before email verification start unverified, with no session cutoff
             assertEquals(0, live.queryForObject("select count(*) from users where email_verified <> 0 or password_changed_at is not null", Integer.class));
+            assertEquals(0, new java.math.BigDecimal("-50").compareTo(live.queryForObject("select sum(amount) from transactions", java.math.BigDecimal.class)));
             // a wallet that existed before the reserved_balance column starts with nothing reserved
             assertEquals(0, live.queryForObject("select count(*) from wallets where reserved_balance <> 0 or balance <> 50", Integer.class));
         }

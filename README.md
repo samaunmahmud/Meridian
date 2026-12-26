@@ -88,7 +88,7 @@ Sign up and you get a virtual account. From there:
 | **WebSocket fan-out** | a price update reaches **1,000 connected clients in about 20 ms** |
 | **Database outage** | `/api/health` answers 503 within 5 s; everything works again **2–4 s after MySQL returns**, with nobody signed out |
 | **History clean-up** | 300,000 one-minute prices (208 days) shrank to **about 12,000 rows in 12 s**, with no visible change to any chart |
-| **Tests** | **352 backend (JUnit) + 311 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
+| **Tests** | **362 backend (JUnit) + 315 frontend (Vitest)**, including real-MySQL concurrency tests and accessibility checks, run by CI on every push |
 
 The load numbers come from one 8-core Mac running the load generator, the backend and MySQL together, so treat them as a floor, not production sizing. The scripts and method are in [`scripts/load-test`](scripts/load-test/README.md).
 
@@ -185,6 +185,7 @@ A paper-trading app is still a ledger, and a race in money code doesn't crash; i
 
 - **Locks on every money path.** Orders, conversions, dividends and recurring buys lock the account's rows before they read a balance, and MySQL runs at `READ COMMITTED`. Under MySQL's default `REPEATABLE READ`, simultaneous orders from one account overwrote each other: a load test once left 130 of 1,550 positions wrong while every request answered 200.
 - **Safe to send twice.** If the connection drops after an order is placed but before the answer arrives, the browser can't tell whether it worked. So every request that moves money carries an `Idempotency-Key`: the browser asks again with the same key, and the server gives back the first answer instead of buying twice. The key is saved in the same transaction as the money, so there is never one without the other.
+- **The books are checked every night.** Every balance, share count and hold is worked out again from the history and compared with what is stored; a difference is logged as an error. Anyone can run it on their own account from the Activity page. It only reports, and never changes a balance.
 - **Invariants checked after load.** [`invariants.sql`](scripts/load-test/invariants.sql) checks that every user's cash equals their deposits plus their ledger, and every holding equals filled buys minus filled sells. Both must report 0 mismatches.
 - **Real-MySQL tests in CI.** `MySqlConcurrencyTest` fires simultaneous orders from one account at a real MySQL 8.4, because the in-memory H2 used by the other tests can't show the bug.
 - **Reservations, not hopes.** A pending limit buy holds its money and commission; a queued market buy holds the last price plus a 10% cushion and is rejected (never overdrawn) if the stock opens beyond it.
@@ -453,7 +454,7 @@ meridian-backend/src/main/java/com/meridian/backend/
 ├── websocket/    live price and event push
 ├── mail/         SMTP or log-only email
 └── model/, repository/, dto/, exception/, config/
-meridian-backend/src/main/resources/db/migration/   Flyway schema, V1–V15
+meridian-backend/src/main/resources/db/migration/   Flyway schema, V1–V16
 
 meridian-frontend/src/
 ├── components/   Home, StockPage, Portfolio, trade sheet, pickers, charts, modals, command palette
@@ -500,6 +501,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 
 ### Added since v1.0.0
 
+- **Balance check (December 2026):** building it found two bugs, both fixed: withdrawals from one endpoint were recorded as money in, and a trade could round its balance and its history differently by 0.0001.
 - **Safe to send twice (December 2026):** a lost answer no longer risks a second order, deposit, conversion or recurring buy.
 - **Browser demo (December 2026):** the whole app with a working exchange and no server. Charts now load only when opened, which cut the first JavaScript download from 263 KB to 141 KB (gzipped).
 - **The sky over New York (December 2026):** a new home screen, colours and type, built around the exchange's clock.

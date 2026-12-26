@@ -214,6 +214,15 @@ export function createExchange(clock = Date.now) {
     }
   }
 
+  /** As the server's BooksCheck. Shares are always worked out from the orders here, so only money can differ. */
+  function books() {
+    const differences = Object.keys(wallets).map((currency) => ({
+      item: `${currency} balance`, recorded: wallets[currency],
+      expected: round((currency === "USD" ? START_CASH : 0) + total(transactions.filter((t) => t.currency === currency), (t) => t.amount), 4),
+    })).filter((d) => Math.abs(d.recorded - d.expected) > 0.01);
+    return { balanced: differences.length === 0, entriesChecked: transactions.length + orders.filter((o) => o.status === "FILLED").length, differences, checkedAt: isoAt(clock()) };
+  }
+
   function portfolio() {
     const now = clock();
     const holdings = [...positions()].map(([symbol, { quantity, avgCost }]) => {
@@ -418,7 +427,7 @@ export function createExchange(clock = Date.now) {
   const shown = ({ held, ...order }) => order; // eslint-disable-line no-unused-vars
 
   return {
-    tick, portfolio, history, benchmark, risk, performance, rebalance, changes, prices, positions,
+    tick, portfolio, books, history, benchmark, risk, performance, rebalance, changes, prices, positions,
     subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
     status: () => ({ stocks: marketStatus(clock()), crypto: { open: true, nextOpen: null, nextClose: null } }),
     orders: () => orders.map(shown).reverse(),

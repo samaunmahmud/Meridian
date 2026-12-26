@@ -65,7 +65,7 @@ class TradeExecutor {
     // rounded up, never down, so the spread can't be rounded away.
     TradeExecution buy(Portfolio portfolio, Ticker ticker, BigDecimal quantity, BigDecimal price,
                        Long orderId, SupportedCurrency settlement) {
-        BigDecimal cost = price.multiply(quantity);
+        BigDecimal cost = Amounts.valueOf(price, quantity);
         BigDecimal fee = feeService.commissionFor(cost);
         BigDecimal totalDebit = cost.add(fee);
         BigDecimal settled;
@@ -111,7 +111,7 @@ class TradeExecutor {
             holdingRepository.save(new Holding(portfolio, ticker, quantity, price));
         } else {
             BigDecimal existingCostBasis = holding.getAvgCost().multiply(holding.getQuantity());
-            BigDecimal newCostBasis = existingCostBasis.add(cost);
+            BigDecimal newCostBasis = existingCostBasis.add(price.multiply(quantity));
             BigDecimal newQuantity = holding.getQuantity().add(quantity);
             BigDecimal newAvgCost = newCostBasis.divide(newQuantity, 4, RoundingMode.HALF_UP);
 
@@ -145,7 +145,7 @@ class TradeExecutor {
 
         BigDecimal realizedPnL = price.subtract(holding.getAvgCost()).multiply(quantity);
 
-        BigDecimal proceeds = price.multiply(quantity);
+        BigDecimal proceeds = Amounts.valueOf(price, quantity);
         BigDecimal fee = feeService.commissionFor(proceeds);
         BigDecimal settled;
 

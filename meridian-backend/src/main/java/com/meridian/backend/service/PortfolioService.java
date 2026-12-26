@@ -131,6 +131,7 @@ public class PortfolioService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new InvalidRequestException("Deposit amount must be greater than zero");
         }
+        Amounts.requireStorable(amount, "A deposit");
 
         Portfolio portfolio = portfolios.lock(user);
         portfolio.setCashBalance(portfolio.getCashBalance().add(amount));
@@ -147,6 +148,7 @@ public class PortfolioService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new InvalidRequestException("Withdrawal amount must be greater than zero");
         }
+        Amounts.requireStorable(amount, "A withdrawal");
 
         Portfolio portfolio = portfolios.lock(user);
         if (portfolio.getAvailableCash().compareTo(amount) < 0) {
@@ -159,7 +161,7 @@ public class PortfolioService {
         portfolioRepository.save(portfolio);
 
         Transaction transaction = transactionRepository.save(
-                new Transaction(portfolio, TransactionType.WITHDRAWAL, amount, portfolio.getCashBalance(),
+                new Transaction(portfolio, TransactionType.WITHDRAWAL, amount.negate(), portfolio.getCashBalance(),
                         "USD", "Withdrawal", null));
         return toTransactionResponse(transaction);
     }
