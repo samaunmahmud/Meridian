@@ -12,11 +12,13 @@ import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.Portfolio;
 import com.meridian.backend.model.SupportedCurrency;
 import com.meridian.backend.model.Transaction;
+import com.meridian.backend.model.Wallet;
 import com.meridian.backend.model.TransactionType;
 import com.meridian.backend.model.User;
 import com.meridian.backend.repository.OrderRepository;
 import com.meridian.backend.repository.PortfolioRepository;
 import com.meridian.backend.repository.TransactionRepository;
+import com.meridian.backend.repository.WalletRepository;
 import com.meridian.backend.settlement.CashLedger;
 import com.meridian.backend.settlement.SettlementRules;
 import com.meridian.backend.settlement.SettlementVenue;
@@ -55,14 +57,17 @@ public class SettlementService {
     private final PortfolioRepository portfolioRepository;
     private final OrderRepository orderRepository;
     private final TransactionRepository transactionRepository;
+    private final WalletRepository walletRepository;
     private final MarketCalendar marketCalendar;
     private final Clock clock;
 
     public SettlementService(PortfolioRepository portfolioRepository, OrderRepository orderRepository,
-                             TransactionRepository transactionRepository, MarketCalendar marketCalendar, Clock clock) {
+                             TransactionRepository transactionRepository, WalletRepository walletRepository,
+                             MarketCalendar marketCalendar, Clock clock) {
         this.portfolioRepository = portfolioRepository;
         this.orderRepository = orderRepository;
         this.transactionRepository = transactionRepository;
+        this.walletRepository = walletRepository;
         this.marketCalendar = marketCalendar;
         this.clock = clock;
     }
@@ -80,9 +85,43 @@ public class SettlementService {
         List<Transaction> transactions = transactionRepository.findByPortfolioIdOrderByCreatedAtDesc(
                 portfolio.getId());
 
-        CashLedger.Report report = CashLedger.replay(
-                Map.of(), fills(filled, transactions), movements(transactions), asOf);
+        List<CashLedger.Fill> fills = fills(filled, transactions);
+        List<CashLedger.Movement> movements = movements(transactions);
+
+        CashLedger.Report report = CashLedger.replay(opening(portfolio, fills, movements), fills, movements, asOf);
         return toResponse(report, asOf);
+    }
+
+    /**
+     * The cash the account held before any of this history, by currency.
+     *
+     * <p>It has to be worked back out rather than read: an account opens with starting cash that was never paid
+     * in, so there is no row for it. Taking today's balance and undoing everything the history did to it leaves
+     * exactly what was there to begin with — and means the settled and unsettled split always adds back up to the
+     * balance the account actually shows, whatever the split turns out to be.
+     */
+    private Map<String, BigDecimal> opening(Portfolio portfolio, List<CashLedger.Fill> fills,
+                                            List<CashLedger.Movement> movements) {
+        Map<String, BigDecimal> balances = new LinkedHashMap<>();
+        balances.put(SupportedCurrency.USD.name(),
+                portfolio.getCashBalance() == null ? BigDecimal.ZERO : portfolio.getCashBalance());
+        for (Wallet wallet : walletRepository.findByPortfolioId(portfolio.getId())) {
+            balances.merge(wallet.getCurrency().name(), wallet.getBalance(), BigDecimal::add);
+        }
+
+        Map<String, BigDecimal> net = new LinkedHashMap<>();
+        for (CashLedger.Fill fill : fills) {
+            net.merge(fill.currency(), fill.buy() ? fill.amount().negate() : fill.amount(), BigDecimal::add);
+        }
+        for (CashLedger.Movement movement : movements) {
+            net.merge(movement.currency(), movement.amount(), BigDecimal::add);
+        }
+
+        Map<String, BigDecimal> opening = new LinkedHashMap<>();
+        for (String currency : new TreeSet<>(balances.keySet())) {
+            opening.put(currency, balances.get(currency).subtract(net.getOrDefault(currency, BigDecimal.ZERO)));
+        }
+        return opening;
     }
 
     /**
@@ -128,6 +167,36 @@ public class SettlementService {
                     SettlementRules.settlementDate(venue, tradeDate, settlementDays(venue))));
         }
         return fills;
+    }
+
+    /**
+     * Everything that moved cash without being a trade: deposits, withdrawals, dividends, fees and currency
+     * conversions. Each is settled the moment it happens — none of them is anybody's unsettled proceeds.
+     *
+     * <p>The sign is taken from the transaction type rather than from the stored amount, because the two do not
+     * agree across the table: a withdrawal is stored positive even though it leaves the account, while a buy and
+     * a fee are stored negative.
+     */
+    private List<CashLedger.Movement> movements(List<Transaction> transactions) {
+        List<CashLedger.Movement> movements = new ArrayList<>();
+        for (Transaction transaction : transactions) {
+            if (transaction.getAmount() == null || transaction.getCreatedAt() == null) continue;
+            TransactionType type = transaction.getType();
+            if (type == TransactionType.BUY || type == TransactionType.SELL) continue; // handled as fills
+
+            BigDecimal amount = switch (type) {
+                case DEPOSIT, DIVIDEND -> transaction.getAmount().abs();
+                case WITHDRAWAL -> transaction.getAmount().abs().negate();
+                // Conversions and fees are already signed by whoever wrote them, and a conversion writes one
+                // row per side, so the pair nets to the spread.
+                default -> transaction.getAmount();
+            };
+            String currency = transaction.getCurrency() == null
+                    ? SupportedCurrency.USD.name() : transaction.getCurrency();
+            movements.add(new CashLedger.Movement(
+                    marketCalendar.dayOf(transaction.getCreatedAt()), currency, amount));
+        }
+        return movements;
     }
 
     private static SettlementVenue venueOf(Order order) {
