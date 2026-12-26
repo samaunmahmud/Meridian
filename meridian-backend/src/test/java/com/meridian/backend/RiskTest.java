@@ -204,6 +204,78 @@ class RiskTest extends IntegrationTestBase {
                 new BigDecimal(quantity), null, null), user);
     }
 
+    /** Walks the portfolio through the given daily returns, one trading day each, oldest first. */
+    private void walk(User user, double[] daily) {
+        List<LocalDate> days = tradingDays(daily.length + 1);
+        double value = 1_000_000; // big enough that rounding the stored value to four places is far below the figures
+        snapshot(user, value, afternoon(days.get(0)));
+        for (int i = 0; i < daily.length; i++) {
+            value *= 1 + daily[i];
+            snapshot(user, value, afternoon(days.get(i + 1)));
+        }
+    }
+
+    /** The committed fixture the tail arithmetic is checked against; see TailRiskTest. */
+    private static double[] fixtureReturns(int days) {
+        return java.util.Arrays.copyOf(TailFixture.returns(), days);
+    }
+
+    @Test
+    void reportsWhatABadDayCostsOnceThereAreEnoughDays() {
+        User user = newUser("10000.00");
+        walk(user, fixtureReturns(60));
+
+        RiskResponse.Tail tail = riskService.report(user, null, null).tail();
+
+        assertThat(tail.tailPercent()).isEqualByComparingTo("2.5");
+        assertThat(tail.daysUsed()).isEqualTo(60);
+        assertThat(tail.observed().expectedShortfall()).isGreaterThan(tail.observed().valueAtRisk());
+        assertThat(tail.normal().expectedShortfall()).isGreaterThan(tail.normal().valueAtRisk());
+        // Ten days of the same loss, square root of time: a shade over three times a single day.
+        assertThat(tail.tenDayShortfall().doubleValue())
+                .isCloseTo(tail.observed().expectedShortfall().doubleValue() * Math.sqrt(10), within(0.05));
+        // Sixty days cannot settle whether the figure survives days it has not seen.
+        assertThat(tail.backtest()).isNull();
+        assertThat(tail.backtestDaysNeeded()).isEqualTo(RiskService.TAIL_WINDOW + RiskService.MIN_BACKTEST_DAYS);
+    }
+
+    @Test
+    void aMonthOfDaysIsNotEnoughToSayAnythingAboutTheTail() {
+        User user = newUser("10000.00");
+        walk(user, fixtureReturns(30));
+
+        RiskResponse.Tail tail = riskService.report(user, null, null).tail();
+
+        assertThat(tail.daysUsed()).isEqualTo(30);
+        assertThat(tail.daysNeeded()).isEqualTo(RiskService.MIN_TAIL_RETURNS);
+        assertThat(tail.observed()).isNull(); // "don't know" rather than a figure from one bad afternoon
+        assertThat(tail.normal()).isNull();
+        assertThat(tail.tenDayShortfall()).isNull();
+        assertThat(tail.backtest()).isNull();
+    }
+
+    @Test
+    void backtestsTheTailFigureOnceThereIsOverAYearOfDays() {
+        User user = newUser("10000.00");
+        walk(user, fixtureReturns(320));
+
+        RiskResponse.Tail tail = riskService.report(user, null, null).tail();
+        RiskResponse.Backtest backtest = tail.backtest();
+
+        assertThat(tail.daysUsed()).isEqualTo(320);
+        assertThat(backtest).isNotNull();
+        assertThat(backtest.windowDays()).isEqualTo(RiskService.TAIL_WINDOW);
+        assertThat(backtest.days()).isEqualTo(320 - RiskService.TAIL_WINDOW);
+        assertThat(backtest.expectedBreaches()).isEqualByComparingTo("1.75"); // 2.5% of 70 days
+        assertThat(backtest.breaches()).isBetween(0, backtest.days());
+        assertThat(backtest.countStatistic()).isNotNull();
+        assertThat(backtest.clusterStatistic()).isNotNull();
+        // These are fat-tailed days forecast from fat-tailed days, so the forecast should hold up.
+        assertThat(backtest.countOk()).isTrue();
+        assertThat(backtest.clusterOk()).isTrue();
+        assertThat(backtest.shortfallOk()).isTrue();
+    }
+
     @Test
     void rejectsUnknownTickersAndRanges() {
         User user = newUser("1000.00");

@@ -76,6 +76,21 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  tail-risk-reference:
+    name: Tail risk against an independent reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The Java (TailRisk.java) and the browser demo (tailRisk.js) both assert the figures in
+      # docs/tail/expected.properties. This reworks those figures from docs/tail/returns.csv in
+      # numpy and scipy, straight from the published definitions, so the two implementations are
+      # pinned to arithmetic neither of them produced. If any of them moves, this job says which.
+      - run: pip install 'numpy==2.5.3' 'scipy==1.18.1'
+      - run: python3 tools/tail_risk_reference.py --check
+
   settlement-reference:
     name: Settlement against an independent reference
     runs-on: ubuntu-latest
