@@ -108,6 +108,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 | 🇬🇧 **UK capital gains** | What your sales would mean for a UK tax return if they were real: each sale matched by HMRC's same-day, 30-day and average-cost rules, in pounds at the exchange rate of its own day, against the year's tax-free allowance. It warns you while buying a stock back would still change the result, and the working downloads as CSV. |
 | 🏁 **You vs the market** | Your time-weighted return next to any tracked ticker (SPY by default) over 1W / 1M / 3M / All. Deposits, withdrawals and currency moves don't count as gains. |
 | 🛡️ **Risk** | Volatility, deepest fall, Sharpe and Sortino ratios and beta, worked out from your recorded daily values and explained in plain words, with a chart of how far you have been below your high. Four checks look at how today's money is spread: largest holding, spread, crypto and commission. |
+| 🪞 **How you trade** | Every paper platform reports the score and misses the behaviour. This reads your own trade log for the disposition effect: Odean's PGR/PLR ratio against the 1.51 he found across 10,000 real accounts, how long you hold winners against losers, what the winners you sold did next against the losers you kept, and how much your trading costs against sitting still. Every figure carries a significance test, a difference that could be chance says so, and a trader with no bias is told he has none. [docs/mirror.md](docs/mirror.md) |
 | ⚖️ **Target allocation** | Set what share of the portfolio each stock should be. Meridian shows the drift and the trades that bring it back, each opening the trade form already filled in. |
 | 📝 **Notes and target prices** | Why you're watching a stock and the price you'd buy at. The watchlist shows how far each stock is from your target, and a price alert can tell you when it gets there. |
 | 🔔 **Alerts and emails** | Price and percentage-move alerts, plus emails when an alert fires or a queued order fills or is rejected (confirmed addresses only). |
@@ -412,6 +413,7 @@ Every endpoint except sign-up, login, password reset and health needs the sessio
 | `GET` | `/api/portfolio/tax?year=2026-27` | UK capital gains for a tax year (the current one by default), with how each sale was matched |
 | `GET` | `/api/portfolio/benchmark?symbol=SPY&range=1M` | Your time-weighted return against a ticker |
 | `GET` | `/api/portfolio/risk?symbol=SPY&range=ALL` | Volatility, drawdown, Sharpe, Sortino, beta against a ticker (optional), and checks on how the money is spread |
+| `GET` | `/api/portfolio/mirror` | What your own trade log says about how you trade: the disposition ratio, hold times, what happened next, and turnover, each with a significance test |
 | `GET` / `PUT` | `/api/portfolio/rebalance`, `/api/portfolio/targets` | Drift from your target allocation and the trades to fix it; set the targets |
 | `POST` / `GET` | `/api/orders`, `/api/orders/open` | Place an order; order history; open orders |
 | `PUT` / `DELETE` | `/api/orders/{id}`, `/api/orders/{id}/note` | Edit a pending order (cancel and replace in one transaction), cancel it, or set its note |

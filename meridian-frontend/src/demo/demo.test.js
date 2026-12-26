@@ -197,6 +197,10 @@ describe.skipIf(!existsSync(DTO))("the demo's answers match the server's", () =>
     ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse.Drawdown", (r) => r.drawdown], ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse.Check", (r) => r.checks[0]],
     ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse.Benchmark", (r) => r.benchmark],
     ["/portfolio/rebalance", "RebalanceResponse"], ["/portfolio/rebalance", "RebalanceResponse.Row", (r) => r.rows[0]], ["/portfolio/rebalance", "RebalanceResponse.Cash", (r) => r.cash],
+    ["/portfolio/mirror", "MirrorResponse"], ["/portfolio/mirror", "MirrorResponse.Disposition", (r) => r.disposition],
+    ["/portfolio/mirror", "MirrorResponse.HoldTimes", (r) => r.holdTimes],
+    ["/portfolio/mirror", "MirrorResponse.WhatHappenedNext", (r) => r.whatHappenedNext],
+    ["/portfolio/mirror", "MirrorResponse.Activity", (r) => r.activity],
   ])("%s as %s", (path, record, pick = (r) => r) => {
     vi.useFakeTimers({ now: OPEN });
     reset();
