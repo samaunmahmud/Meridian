@@ -544,7 +544,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 | Built | 18 Sep – 11 Oct 2026 |
 | Backend | about 10,000 lines of Java, 13 Flyway migrations |
 | Frontend | about 7,200 lines of React, 49 components |
-| Tests | 316 backend + 210 frontend, plus load and consistency scripts |
+| Tests | 577 backend + 474 frontend, plus load and consistency scripts |
 
 ### If it is picked up again
 
