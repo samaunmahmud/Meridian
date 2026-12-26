@@ -1,6 +1,6 @@
 package com.meridian.backend.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.meridian.backend.client.MarketDataProvider;
 import com.meridian.backend.dto.FxRateResponse;
 import com.meridian.backend.dto.FxRateUpdateMessage;

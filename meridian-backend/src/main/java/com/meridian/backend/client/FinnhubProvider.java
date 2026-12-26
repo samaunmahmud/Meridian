@@ -1,6 +1,6 @@
 package com.meridian.backend.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.meridian.backend.dto.NewsArticleResponse;
 import com.meridian.backend.dto.TickerSearchResult;
 import com.meridian.backend.exception.MarketDataUnavailableException;
@@ -155,9 +155,9 @@ public class FinnhubProvider implements MarketDataProvider {
         if (body == null) return results;
         for (JsonNode item : body.path("result")) {
             if (results.size() >= MAX_SEARCH_RESULTS) break;
-            String symbol = item.path("symbol").asText("");
+            String symbol = item.path("symbol").asString("");
             if (symbol.isBlank()) continue;
-            results.add(new TickerSearchResult(symbol, item.path("description").asText(symbol), item.path("type").asText("")));
+            results.add(new TickerSearchResult(symbol, item.path("description").asString(symbol), item.path("type").asString("")));
         }
         return results;
     }
@@ -181,11 +181,11 @@ public class FinnhubProvider implements MarketDataProvider {
         List<DividendEvent> dividends = new ArrayList<>();
         if (body == null) return dividends;
         for (JsonNode item : body) {
-            String currency = item.path("currency").asText("USD");
+            String currency = item.path("currency").asString("USD");
             double amount = item.path("amount").asDouble(0);
-            LocalDate exDate = date(item.path("date").asText(null));
+            LocalDate exDate = date(item.path("date").asString(null));
             if (exDate == null || amount <= 0 || !"USD".equalsIgnoreCase(currency)) continue;
-            LocalDate payDate = date(item.path("payDate").asText(null));
+            LocalDate payDate = date(item.path("payDate").asString(null));
             dividends.add(new DividendEvent(exDate, payDate == null ? exDate : payDate, BigDecimal.valueOf(amount)));
         }
         return dividends;
@@ -211,12 +211,12 @@ public class FinnhubProvider implements MarketDataProvider {
         List<NewsArticleResponse> articles = new ArrayList<>();
         if (body == null) return articles;
         for (JsonNode item : body) {
-            String url = NewsLinks.web(item.path("url").asText(null));
-            String headline = NewsLinks.text(item.path("headline").asText(null));
+            String url = NewsLinks.web(item.path("url").asString(null));
+            String headline = NewsLinks.text(item.path("headline").asString(null));
             if (url == null || headline == null) continue;
             long seconds = item.path("datetime").asLong(0);
-            articles.add(new NewsArticleResponse(headline, NewsLinks.text(item.path("summary").asText(null)),
-                    NewsLinks.text(item.path("source").asText(null)), url, NewsLinks.secure(item.path("image").asText(null)),
+            articles.add(new NewsArticleResponse(headline, NewsLinks.text(item.path("summary").asString(null)),
+                    NewsLinks.text(item.path("source").asString(null)), url, NewsLinks.secure(item.path("image").asString(null)),
                     seconds > 0 ? Instant.ofEpochSecond(seconds) : null, null));
         }
         return articles;
