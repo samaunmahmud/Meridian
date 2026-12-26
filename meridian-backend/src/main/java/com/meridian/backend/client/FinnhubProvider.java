@@ -111,6 +111,30 @@ public class FinnhubProvider implements MarketDataProvider {
         return quote("BINANCE:" + symbol + "USDT");
     }
 
+    /**
+     * Finnhub's quote carries the day's high (h), low (l) and last price (c), dated by its own clock
+     * (t, seconds). It reports no volume, so the size term of the execution-cost model is left out
+     * for tickers priced from Finnhub.
+     */
+    @Override
+    public StockBar fetchDailyBar(String symbol) {
+        JsonNode body = get(u -> u.path("/quote").queryParam("symbol", symbol).build());
+        if (body == null) {
+            return null;
+        }
+        double current = body.path("c").asDouble(0);
+        double high = body.path("h").asDouble(0);
+        double low = body.path("l").asDouble(0);
+        long at = body.path("t").asLong(0);
+        if (current <= 0 || high <= 0 || low <= 0 || at <= 0) {
+            return null;
+        }
+        LocalDate day = Instant.ofEpochSecond(at).atZone(ZoneOffset.UTC).toLocalDate();
+        StockBar bar = new StockBar(day, BigDecimal.valueOf(high), BigDecimal.valueOf(low),
+                BigDecimal.valueOf(current), null);
+        return bar.usable() ? bar : null;
+    }
+
     private BigDecimal quote(String finnhubSymbol) {
         JsonNode body = get(u -> u.path("/quote").queryParam("symbol", finnhubSymbol).build());
         double current = body == null ? 0 : body.path("c").asDouble(0);

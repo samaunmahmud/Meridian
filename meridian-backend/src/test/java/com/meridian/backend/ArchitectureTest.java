@@ -51,6 +51,15 @@ class ArchitectureTest {
     }
 
     @Test
+    void theExecutionCostModelDependsOnNothingButJavaAndTheOrderSide() {
+        classes().that().haveSimpleName("ExecutionCosts").or().haveSimpleNameStartingWith("ExecutionCosts$")
+                .should().onlyDependOnClassesThat()
+                .resideInAnyPackage("java..", "com.meridian.backend.service", "com.meridian.backend.model")
+                .because("its answers can then be checked against the published papers without a database")
+                .check(APP);
+    }
+
+    @Test
     void theTaxArithmeticDependsOnNothingButJava() {
         classes().that().haveSimpleName("CapitalGains").or().haveSimpleNameStartingWith("CapitalGains$")
                 .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.meridian.backend.service")

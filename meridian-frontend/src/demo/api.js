@@ -39,6 +39,7 @@ const ROUTES = {
     const limit = Number(query.limit ?? 5);
     return { gainers: rows.filter((r) => r.changePercent > 0).slice(0, limit), losers: rows.filter((r) => r.changePercent < 0).reverse().slice(0, limit) };
   },
+  "GET /market/:id/execution-cost": ({ id, query }) => current().executionCost(id, query.side, query.quantity),
   "GET /tickers": () => TICKERS,
   "GET /tickers/search": () => [],
   "GET /prices/:id": ({ id, query }) => current().prices(id, query),

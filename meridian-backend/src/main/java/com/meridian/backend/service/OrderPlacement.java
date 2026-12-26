@@ -32,15 +32,18 @@ class OrderPlacement {
     private final TradePrices prices;
     private final OrderReservations reservations;
     private final TradeExecutor executor;
+    private final ExecutionModel executionModel;
 
     OrderPlacement(OrderRepository orderRepository,
                    TradePrices prices,
                    OrderReservations reservations,
-                   TradeExecutor executor) {
+                   TradeExecutor executor,
+                   ExecutionModel executionModel) {
         this.orderRepository = orderRepository;
         this.prices = prices;
         this.reservations = reservations;
         this.executor = executor;
+        this.executionModel = executionModel;
     }
 
     // The order is saved first (so BUY/SELL/FEE transactions can reference
@@ -50,13 +53,18 @@ class OrderPlacement {
     OrderResponse placeMarketOrder(Portfolio portfolio, Ticker ticker, OrderType type, BigDecimal quantity,
                                    SupportedCurrency settlement, Exits exits) {
         BigDecimal currentPrice = prices.tradable(ticker);
+        // A market order does not get the price on the screen: it crosses the spread, and a large one
+        // moves the market against itself. Both are estimated from this ticker's own trading days.
+        ExecutionCosts.Cost cost = executionModel.costOf(ticker, type, quantity, currentPrice);
+        BigDecimal fillPrice = cost.fillPrice();
         Instant executedAt = Instant.now();
-        Order order = new Order(portfolio, ticker, type, quantity, currentPrice, executedAt);
+        Order order = new Order(portfolio, ticker, type, quantity, fillPrice, executedAt);
+        order.setExecutionCost(cost.referencePrice(), cost.spreadCost(), cost.impactCost());
         order = orderRepository.save(order);
 
         TradeExecutor.TradeExecution execution = type == OrderType.BUY
-                ? executor.buy(portfolio, ticker, quantity, currentPrice, order.getId(), settlement)
-                : executor.sell(portfolio, ticker, quantity, currentPrice, order.getId(), settlement);
+                ? executor.buy(portfolio, ticker, quantity, fillPrice, order.getId(), settlement)
+                : executor.sell(portfolio, ticker, quantity, fillPrice, order.getId(), settlement);
 
         order.setFeeAmount(execution.fee());
         order.setUsdPerGbp(execution.usdPerGbp());

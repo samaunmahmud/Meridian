@@ -30,4 +30,13 @@ public interface MarketDataProvider {
 
     /** A stock's cash dividends in USD, past and announced, in any order; empty when it pays none. */
     List<DividendEvent> fetchDividends(String symbol);
+
+    /**
+     * The stock's trading day that came with the quote: its range, close and (where the provider has
+     * one) volume. Null when the provider cannot give one, which costs nothing but the execution-cost
+     * model: it then leaves out whichever part it has no input for.
+     */
+    default StockBar fetchDailyBar(String symbol) {
+        return null;
+    }
 }

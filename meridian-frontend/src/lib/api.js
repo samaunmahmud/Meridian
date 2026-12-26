@@ -144,6 +144,11 @@ export function getMarketStatus() {
  * referencePrice, change, changePercent, recordedAt, referenceAt }. Stocks move from the previous close,
  * crypto over 24 hours.
  */
+/** What a market order of this size would cost beyond the price on the screen, before placing it. */
+export function getExecutionCost(symbol, side, quantity) {
+  return apiFetch(`/market/${encodeURIComponent(symbol)}/execution-cost?side=${side}&quantity=${quantity}`);
+}
+
 export function getMovers(limit = 5) {
   return apiFetch(`/market/movers?limit=${limit}`);
 }

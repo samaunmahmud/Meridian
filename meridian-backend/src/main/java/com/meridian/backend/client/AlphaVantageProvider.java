@@ -72,6 +72,46 @@ public class AlphaVantageProvider implements MarketDataProvider {
         return parse(quote == null ? null : quote.getPrice(), symbol);
     }
 
+    /** Alpha Vantage's GLOBAL_QUOTE carries the day's high, low, volume and trading day as well as the price. */
+    @Override
+    public StockBar fetchDailyBar(String symbol) {
+        GlobalQuoteResponse response = call(() -> client.fetchQuote(symbol));
+        GlobalQuote quote = response == null ? null : response.getGlobalQuote();
+        if (quote == null) {
+            return null;
+        }
+        LocalDate day = tradingDay(quote.getLatestTradingDay(), symbol);
+        StockBar bar = new StockBar(day, parse(quote.getHigh(), symbol + " high"),
+                parse(quote.getLow(), symbol + " low"), parse(quote.getPrice(), symbol),
+                volume(quote.getVolume(), symbol));
+        return bar.usable() ? bar : null;
+    }
+
+    private LocalDate tradingDay(String raw, String symbol) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException e) {
+            log.warn("Malformed trading day '{}' returned for {}", raw, symbol);
+            return null;
+        }
+    }
+
+    private Long volume(String raw, String symbol) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            long volume = Long.parseLong(raw.trim());
+            return volume > 0 ? volume : null;
+        } catch (NumberFormatException e) {
+            log.warn("Malformed volume '{}' returned for {}", raw, symbol);
+            return null;
+        }
+    }
+
     @Override
     public BigDecimal fetchCryptoPrice(String symbol) {
         CurrencyExchangeRateResponse response = call(() -> client.fetchCryptoQuote(symbol, "USD"));

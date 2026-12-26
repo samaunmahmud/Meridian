@@ -17,7 +17,8 @@ final class OrderResponses {
                 order.getQuantity(), order.getLimitPrice(), order.getStopPrice(), order.getPrice(), order.getFeeAmount(),
                 order.getCreatedAt(), order.getExecutedAt(), realizedPnL, order.getRejectionReason(),
                 order.getSettlementCurrency(), order.getSettlementAmount(), order.getTrailPercent(), order.getNote(),
-                order.getLinkedOrderId(), order.getTakeProfitPrice(), order.getStopLossPrice()
+                order.getLinkedOrderId(), order.getTakeProfitPrice(), order.getStopLossPrice(),
+                order.getReferencePrice(), order.getSpreadCost(), order.getImpactCost()
         );
     }
 }

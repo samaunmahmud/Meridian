@@ -2,6 +2,7 @@ package com.meridian.backend.service;
 
 import tools.jackson.databind.ObjectMapper;
 import com.meridian.backend.client.MarketDataProvider;
+import com.meridian.backend.client.StockBar;
 import com.meridian.backend.dto.AddTickerRequest;
 import com.meridian.backend.dto.PricePointResponse;
 import com.meridian.backend.dto.PriceUpdateMessage;
@@ -10,8 +11,10 @@ import com.meridian.backend.dto.TickerSearchResult;
 import com.meridian.backend.exception.InvalidRequestException;
 import com.meridian.backend.exception.TickerNotFoundException;
 import com.meridian.backend.model.AssetType;
+import com.meridian.backend.model.DailyBar;
 import com.meridian.backend.model.PriceHistory;
 import com.meridian.backend.model.Ticker;
+import com.meridian.backend.repository.DailyBarRepository;
 import com.meridian.backend.repository.PriceHistoryRepository;
 import com.meridian.backend.repository.TickerRepository;
 import com.meridian.backend.websocket.PriceWebSocketHandler;
@@ -43,6 +46,7 @@ public class MarketDataService {
     private final PendingOrderFiller pendingOrderFiller;
     private final Clock clock;
     private final MoversService moversService;
+    private final DailyBarRepository dailyBarRepository;
 
     // Price history: how much the chart endpoint returns at most when the caller does not say.
     static final int DEFAULT_MAX_POINTS = 2000;
@@ -56,7 +60,8 @@ public class MarketDataService {
                               AlertService alertService,
                               PendingOrderFiller pendingOrderFiller,
                               Clock clock,
-                              MoversService moversService) {
+                              MoversService moversService,
+                              DailyBarRepository dailyBarRepository) {
         this.tickerRepository = tickerRepository;
         this.priceHistoryRepository = priceHistoryRepository;
         this.marketDataProvider = marketDataProvider;
@@ -66,6 +71,7 @@ public class MarketDataService {
         this.pendingOrderFiller = pendingOrderFiller;
         this.clock = clock;
         this.moversService = moversService;
+        this.dailyBarRepository = dailyBarRepository;
     }
 
     public void pollAndStore(String symbol, String name, String exchange) {
@@ -76,9 +82,19 @@ public class MarketDataService {
         Ticker ticker = tickerRepository.findBySymbol(symbol)
                 .orElseGet(() -> tickerRepository.save(new Ticker(symbol, name, exchange, assetType)));
 
-        BigDecimal price = ticker.getAssetType() == AssetType.CRYPTO
-                ? fetchCryptoPrice(symbol)
-                : fetchStockPrice(symbol);
+        BigDecimal price;
+        if (ticker.getAssetType() == AssetType.CRYPTO) {
+            price = fetchCryptoPrice(symbol);
+        } else {
+            // One provider call gives the price and the day's range together, so asking for the bar
+            // costs nothing extra against the request budget. Providers that cannot give a bar
+            // return null and the price is fetched on its own.
+            StockBar bar = marketDataProvider.fetchDailyBar(symbol);
+            price = bar == null ? fetchStockPrice(symbol) : bar.close();
+            if (bar != null) {
+                recordDailyBar(ticker, bar);
+            }
+        }
 
         if (price == null) {
             return; // the provider already logged why there is no price
@@ -93,6 +109,29 @@ public class MarketDataService {
         broadcastUpdate(symbol, price, recordedAt);
         alertService.checkAlertsForTicker(ticker, price);
         pendingOrderFiller.checkPendingOrders(ticker, price);
+    }
+
+    /**
+     * Keeps one row per ticker per trading day. A day's figures are rewritten as the day goes on:
+     * the high only rises and the low only falls, so an early poll's range is widened rather than
+     * replaced, and a provider that reports no volume never erases a volume another poll recorded.
+     */
+    private void recordDailyBar(Ticker ticker, StockBar bar) {
+        DailyBar existing = dailyBarRepository.findByTickerIdAndTradingDay(ticker.getId(), bar.tradingDay())
+                .orElse(null);
+        if (existing == null) {
+            dailyBarRepository.save(new DailyBar(ticker, bar.tradingDay(), bar.high(), bar.low(), bar.close(),
+                    bar.volume(), clock.instant()));
+            return;
+        }
+        existing.setHigh(existing.getHigh().max(bar.high()));
+        existing.setLow(existing.getLow().min(bar.low()));
+        existing.setClosePrice(bar.close());
+        if (bar.volume() != null) {
+            existing.setVolume(bar.volume());
+        }
+        existing.setUpdatedAt(clock.instant());
+        dailyBarRepository.save(existing);
     }
 
     // The provider returns null when it has no price for the symbol (it
