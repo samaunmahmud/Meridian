@@ -10,6 +10,7 @@ import { judge as judgeStop } from "./stops";
 import { CONSTITUENTS, FUNDS, priceAt, PUBLISHED_ON, TICKERS } from "./prices";
 import { lookThrough } from "./lookThrough";
 import { taxReport } from "./tax";
+import { BASEL_TAIL, backtest as tailBacktest, gaussian as tailGaussian, historical as tailHistorical, scaleOverDays } from "./tailRisk";
 
 const DAY = 24 * 60 * 60 * 1000;
 const START_CASH = 10000;
@@ -18,6 +19,11 @@ const FX_SPREAD = 0.005;
 const QUEUED_BUY_CUSHION = 0.1;
 const RISK_FREE_PERCENT = 4;
 const MIN_DAILY_RETURNS = 20;
+// The tail figures need a tail to average: floor(40 * 2.5%) is one day. The backtest needs a 250-day window and
+// sixty days after it. Both match the backend (RiskService), so the demo says the same thing the real thing says.
+const MIN_TAIL_RETURNS = 40;
+const TAIL_WINDOW = 250;
+const MIN_BACKTEST_DAYS = 60;
 const RANGES = { "1D": 1, "1W": 7, "1M": 30, "3M": 90, "1Y": 365 };
 export const USD_PER = { USD: 1, EUR: 1.17, GBP: 1.34 };
 
@@ -339,6 +345,8 @@ export function createExchange(clock = Date.now) {
     const recovered = worst.trough && points.find((p) => p.at > worst.trough.at && p.growth >= worst.peak.growth);
     const when = (p) => (p ? isoAt(p.at) : null);
 
+    const tail = tailFigures(mine);
+
     const { holdings, totalValue, amountPutIn } = portfolio();
     const atMost = (id, value, limit, of = null) => ({ id, passed: value <= limit, value: round(value), limit, symbol: of });
     const invested = total(holdings, (h) => h.marketValue);
@@ -352,6 +360,7 @@ export function createExchange(clock = Date.now) {
         symbol, name: ticker(symbol).name, volatility: enough ? round(yearly(theirs) * 100) : null,
         beta: enough ? round(covariance / total(theirs, (r) => (r - mean(theirs)) ** 2)) : null,
       } : null,
+      tail,
       spread: holdingSpread(holdings, invested),
       checks: holdings.length === 0 ? [] : [
         atMost("LARGEST_HOLDING", (holdings[0].marketValue / totalValue) * 100, 25, holdings[0].symbol),
@@ -359,6 +368,28 @@ export function createExchange(clock = Date.now) {
         atMost("CRYPTO", (crypto / totalValue) * 100, 20),
         atMost("FEES", (total(orders, (o) => o.feeAmount ?? 0) / amountPutIn) * 100, 1),
       ],
+    };
+  }
+
+  /** What the worst 2.5% of days cost, and whether the history backs that up. Mirrors RiskService.tail. */
+  function tailFigures(daily) {
+    const asPercent = (e) => (e === null ? null : { valueAtRisk: round(e.valueAtRisk * 100), expectedShortfall: round(e.expectedShortfall * 100) });
+    const shell = { tailPercent: BASEL_TAIL * 100, daysUsed: daily.length, daysNeeded: MIN_TAIL_RETURNS, observed: null, normal: null, tenDayShortfall: null, backtest: null, backtestDaysNeeded: TAIL_WINDOW + MIN_BACKTEST_DAYS };
+    if (daily.length < MIN_TAIL_RETURNS) return shell;
+    const observed = tailHistorical(daily, BASEL_TAIL);
+    if (!observed) return shell;
+    const walked = daily.length >= TAIL_WINDOW + MIN_BACKTEST_DAYS ? tailBacktest(daily, BASEL_TAIL, TAIL_WINDOW) : null;
+    return {
+      ...shell,
+      observed: asPercent(observed),
+      normal: asPercent(tailGaussian(daily, BASEL_TAIL)),
+      tenDayShortfall: round(scaleOverDays(observed.expectedShortfall, 10) * 100),
+      backtest: walked && {
+        days: walked.days, breaches: walked.breaches, expectedBreaches: round(walked.expectedBreaches), windowDays: walked.windowDays,
+        countStatistic: round(walked.countStatistic), countOk: walked.countOk,
+        clusterStatistic: round(walked.clusterStatistic), clusterOk: walked.clusterOk,
+        shortfallZ: walked.shortfallZ === null ? null : round(walked.shortfallZ), shortfallOk: walked.shortfallOk,
+      },
     };
   }
 

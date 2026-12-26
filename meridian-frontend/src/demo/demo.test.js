@@ -169,6 +169,14 @@ describe("trading", () => {
     const { totalPnL, feesPaid } = x.performance();
     expect(10000 + totalPnL - feesPaid).toBeCloseTo(totalValue, 0);
     expect(x.risk("ALL", "SPY").dailyReturns).toBeGreaterThan(60);
+    // The worst 2.5% of days, from the same returns: the average of them is at least as deep as where they start, and
+    // the demo's made-up prices have a fatter tail than a bell curve fitted to them, as real prices do.
+    const { tail } = x.risk("ALL", "SPY");
+    expect(tail.observed.expectedShortfall).toBeGreaterThanOrEqual(tail.observed.valueAtRisk);
+    expect(tail.observed.expectedShortfall).toBeGreaterThan(tail.normal.expectedShortfall);
+    expect(tail.tenDayShortfall).toBeCloseTo(tail.observed.expectedShortfall * Math.sqrt(10), 1);
+    // Eighty-odd days is not enough to test the figure against days it has not seen, and the demo does not pretend.
+    expect(tail.backtest).toBeNull();
     expect(x.benchmark("SPY", "ALL").portfolioReturn).toBeCloseTo((x.history("ALL").at(-1).growth - 1) * 100, 1);
   });
 });
@@ -196,6 +204,8 @@ describe.skipIf(!existsSync(DTO))("the demo's answers match the server's", () =>
     ["/portfolio/benchmark?symbol=SPY&range=1M", "BenchmarkResponse"], ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse"],
     ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse.Drawdown", (r) => r.drawdown], ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse.Check", (r) => r.checks[0]],
     ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse.Benchmark", (r) => r.benchmark],
+    ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse.Tail", (r) => r.tail],
+    ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse.Estimate", (r) => r.tail.observed],
     ["/portfolio/rebalance", "RebalanceResponse"], ["/portfolio/rebalance", "RebalanceResponse.Row", (r) => r.rows[0]], ["/portfolio/rebalance", "RebalanceResponse.Cash", (r) => r.cash],
     ["/portfolio/mirror", "MirrorResponse"], ["/portfolio/mirror", "MirrorResponse.Disposition", (r) => r.disposition],
     ["/portfolio/mirror", "MirrorResponse.HoldTimes", (r) => r.holdTimes],
