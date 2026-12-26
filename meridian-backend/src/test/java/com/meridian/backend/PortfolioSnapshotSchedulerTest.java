@@ -10,6 +10,7 @@ import com.meridian.backend.repository.PortfolioRepository;
 import com.meridian.backend.repository.PortfolioSnapshotRepository;
 import com.meridian.backend.scheduler.PortfolioSnapshotScheduler;
 import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -27,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PortfolioSnapshotSchedulerTest extends IntegrationTestBase {
 
     @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
     @Autowired PortfolioRepository portfolioRepositoryBean;
     @Autowired PortfolioSnapshotRepository snapshotRepository;
 
@@ -38,7 +40,7 @@ class PortfolioSnapshotSchedulerTest extends IntegrationTestBase {
     void recordsWhatAPortfolioThatHoldsAStockIsWorth() {
         User user = newUser("10000.00");
         Ticker ticker = newTicker("100.00");
-        portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.MARKET, new BigDecimal("3"), null, null), user);
+        orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.MARKET, new BigDecimal("3"), null, null), user);
 
         scheduler().recordSnapshots();
 

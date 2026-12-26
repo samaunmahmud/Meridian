@@ -28,6 +28,9 @@ public record OrderResponse(
         String note,                            // the user's own note, or null
         Long linkedOrderId,                     // the other half of a take-profit / stop-loss pair, or null
         BigDecimal takeProfitPrice,             // a buy's exits, placed when it fills; null = none
-        BigDecimal stopLossPrice
+        BigDecimal stopLossPrice,
+        BigDecimal referencePrice,              // the price on the screen when a market order was placed
+        BigDecimal spreadCost,                  // per share: half the spread it crossed
+        BigDecimal impactCost                   // per share: the impact of its own size
 ) {
 }

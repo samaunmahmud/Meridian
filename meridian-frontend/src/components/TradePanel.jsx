@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { formatWhen } from "../lib/marketStatus";
 import { useMarketStatus } from "../lib/useMarketStatus";
-import { getTickers, getPrices, placeOrder, getWallets, getFxRates } from "../lib/api";
+import { getTickers, getPrices, placeOrder, getWallets, getFxRates, getExecutionCost } from "../lib/api";
 import { formatMoney } from "../lib/formatMoney";
 import { showToast } from "../lib/toast";
 import PickerRow, { StockChoice, WalletChoice } from "./PickerRow";
@@ -140,6 +140,28 @@ export default function TradePanel({ onOrderPlaced, prefill, refreshKey, bare = 
         }
       : {};
   const hasExits = Object.keys(exits).length > 0;
+  // What the market will charge this order on top of the price: half the spread it crosses, plus the
+  // impact of its own size. A limit order rests in the book instead, so it pays neither.
+  const [execution, setExecution] = useState(null);
+  const paysTheSpread = kind !== "LIMIT";
+  useEffect(() => {
+    const size = Number(quantity);
+    if (!symbol || !paysTheSpread || !(size > 0)) {
+      setExecution(null);
+      return undefined;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      getExecutionCost(symbol, type, size)
+        .then((estimate) => current && setExecution(estimate))
+        .catch(() => current && setExecution(null));
+    }, 250);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [symbol, type, quantity, paysTheSpread]);
+
   const notional = referencePrice && quantity ? referencePrice * Number(quantity) : null;
   const estimatedFee = notional ? Math.max(notional * COMMISSION_RATE, MINIMUM_FEE) : null;
 
@@ -402,12 +424,47 @@ export default function TradePanel({ onOrderPlaced, prefill, refreshKey, bare = 
           <dl className="text-[13px] divide-y divide-line border-y border-line">
             <SummaryRow term={kind === "MARKET" ? "Last price" : KIND_PRICE_WORDS[kind]} value={formatMoney(referencePrice)} />
             <SummaryRow term="Est. commission" value={formatMoney(estimatedFee)} />
+            {execution != null && execution.totalForOrder > 0 && (
+              <SummaryRow
+                term={`Est. spread and impact (${execution.totalBps} bps)`}
+                value={formatMoney(execution.totalForOrder)}
+              />
+            )}
             <SummaryRow
               term={type === "BUY" ? "Est. total" : "Est. you get"}
-              value={formatMoney(type === "BUY" ? notional + estimatedFee : notional - estimatedFee)}
+              value={formatMoney(
+                type === "BUY"
+                  ? notional + estimatedFee + (execution?.totalForOrder ?? 0)
+                  : notional - estimatedFee - (execution?.totalForOrder ?? 0),
+              )}
               strong
             />
           </dl>
+        )}
+
+        {execution != null && execution.totalForOrder > 0 && (
+          <details className="text-xs text-dim">
+            <summary className="cursor-pointer">
+              Fills near <span className="font-mono text-bone">{formatMoney(execution.estimatedFill)}</span>, not{" "}
+              <span className="font-mono">{formatMoney(execution.referencePrice)}</span>
+            </summary>
+            <div className="mt-2 space-y-1">
+              <div>
+                Spread <span className="font-mono">{formatMoney(execution.spreadCost)}</span> a share, size{" "}
+                <span className="font-mono">{formatMoney(execution.impactCost)}</span> a share.
+              </div>
+              <div>{execution.basis}</div>
+              <div>
+                Estimated from {execution.daysOfHistory} trading {execution.daysOfHistory === 1 ? "day" : "days"}
+                {execution.dayVolume ? ` and a ${execution.dayVolume.toLocaleString()}-share day` : ""}. These are
+                estimates from this ticker's own history, not a live quote.
+              </div>
+            </div>
+          </details>
+        )}
+
+        {kind === "LIMIT" && (
+          <p className="text-xs text-dim">A limit order rests in the book, so it earns the spread instead of paying it.</p>
         )}
 
         {settleCurrency !== "USD" && settlementEstimate != null && (

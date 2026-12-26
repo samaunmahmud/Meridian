@@ -38,9 +38,14 @@ const StockPage = lazy(() => import("./components/StockPage"));
 const PortfolioSummary = lazy(() => import("./components/PortfolioSummary"));
 const PortfolioAllocation = lazy(() => import("./components/PortfolioAllocation"));
 const PerformancePanel = lazy(() => import("./components/PerformancePanel"));
-const SettlementPanel = lazy(() => import("./components/SettlementPanel"));
 const BenchmarkChart = lazy(() => import("./components/BenchmarkChart"));
+const TaxPanel = lazy(() => import("./components/TaxPanel"));
 const RiskPanel = lazy(() => import("./components/RiskPanel"));
+const MirrorPanel = lazy(() => import("./components/MirrorPanel"));
+const RealReturnPanel = lazy(() => import("./components/RealReturnPanel"));
+const StopCheckPanel = lazy(() => import("./components/StopCheckPanel"));
+const ConcentrationPanel = lazy(() => import("./components/ConcentrationPanel"));
+const SettlementPanel = lazy(() => import("./components/SettlementPanel"));
 
 const TITLES = {
   home: "Home",
@@ -399,10 +404,24 @@ export default function App() {
                 <div className="space-y-6 min-w-0">
                   <PortfolioSummary refreshKey={refreshKey} />
                   <BenchmarkChart refreshKey={refreshKey} onSymbol={setBenchmark} />
+                  {/* The chart above is time-weighted on both sides. This is the other question:
+                      not how the investments did, but what the money earned. */}
+                  <RealReturnPanel refreshKey={refreshKey} />
                   <RiskPanel refreshKey={refreshKey} symbol={benchmark} onSelect={openStock} />
+                  {/* Meridian lets you set a stop; this says whether the number you typed survives
+                      the share's own ordinary movement. */}
+                  <StopCheckPanel refreshKey={refreshKey} />
+                  {/* Risk above reads price histories, which cannot show that a fund and a share
+                      held beside it are partly the same company. This opens the funds up. */}
+                  <ConcentrationPanel refreshKey={refreshKey} />
+                  {/* The score is above; this is the behaviour behind it. */}
+                  <MirrorPanel refreshKey={refreshKey} />
                   <RebalancePanel refreshKey={refreshKey} onTrade={handleTrade} />
                   <PerformancePanel refreshKey={refreshKey} onSelect={openStock} />
+                  {/* Performance says what the trades earned. This says when the money behind them
+                      actually arrives, and where spending it early would have cost you. */}
                   <SettlementPanel refreshKey={refreshKey} />
+                  <TaxPanel refreshKey={refreshKey} />
                   <OrderHistory refreshKey={refreshKey} onChanged={handleOrderPlaced} />
                 </div>
                 <div className="space-y-6 min-w-0">

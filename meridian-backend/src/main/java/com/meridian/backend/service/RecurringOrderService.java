@@ -1,6 +1,6 @@
 package com.meridian.backend.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.meridian.backend.dto.OrderRequest;
 import com.meridian.backend.dto.OrderResponse;
 import com.meridian.backend.dto.RecurringOrderExecutedMessage;
@@ -44,7 +44,7 @@ public class RecurringOrderService {
     private final PortfolioRepository portfolioRepository;
     private final TickerRepository tickerRepository;
     private final PriceHistoryRepository priceHistoryRepository;
-    private final PortfolioService portfolioService;
+    private final OrderService orderService;
     private final FxRateService fxRateService;
     private final PriceWebSocketHandler priceWebSocketHandler;
     private final ObjectMapper objectMapper;
@@ -60,7 +60,7 @@ public class RecurringOrderService {
                                   PortfolioRepository portfolioRepository,
                                   TickerRepository tickerRepository,
                                   PriceHistoryRepository priceHistoryRepository,
-                                  PortfolioService portfolioService,
+                                  OrderService orderService,
                                   FxRateService fxRateService,
                                   PriceWebSocketHandler priceWebSocketHandler,
                                   ObjectMapper objectMapper,
@@ -71,7 +71,7 @@ public class RecurringOrderService {
         this.portfolioRepository = portfolioRepository;
         this.tickerRepository = tickerRepository;
         this.priceHistoryRepository = priceHistoryRepository;
-        this.portfolioService = portfolioService;
+        this.orderService = orderService;
         this.fxRateService = fxRateService;
         this.priceWebSocketHandler = priceWebSocketHandler;
         this.objectMapper = objectMapper;
@@ -182,7 +182,7 @@ public class RecurringOrderService {
 
         User user = recurringOrder.getPortfolio().getUser();
         OrderRequest orderRequest = new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.MARKET, quantity, null, null, currency);
-        OrderResponse order = portfolioService.placeOrder(orderRequest, user);
+        OrderResponse order = orderService.placeOrder(orderRequest, user);
 
         recurringOrder.advanceNextRun();
         recurringOrderRepository.save(recurringOrder);

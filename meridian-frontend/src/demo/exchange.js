@@ -2,8 +2,15 @@
 // Everything shown is worked out from the orders and transactions below, so the pages can't disagree.
 import { newYorkTime } from "../lib/marketDay";
 import { addDays, isTradingDay, lastTraded, marketStatus, nextTradingDay, opensAt, closesAt, previousClose } from "./calendar";
-import { priceAt, TICKERS } from "./prices";
+import { diversification } from "./diversification";
+import { demoEstimate } from "./executionCost";
+import { mirror as behaviourMirror } from "./mirror";
+import { matched as matchedBenchmark, moneyWeighted } from "./realReturn";
+import { judge as judgeStop } from "./stops";
 import { replay as replaySettlement, settlementDate, violationsInWindow } from "./settlement";
+import { CONSTITUENTS, FUNDS, priceAt, PUBLISHED_ON, TICKERS } from "./prices";
+import { lookThrough } from "./lookThrough";
+import { taxReport } from "./tax";
 
 const DAY = 24 * 60 * 60 * 1000;
 const START_CASH = 10000;
@@ -87,7 +94,12 @@ export function createExchange(clock = Date.now) {
   const reserved = (currency) => round(total(pending().filter((o) => (o.settlementCurrency ?? "USD") === currency), (o) => o.held ?? 0));
   const available = (currency) => round(wallets[currency] - reserved(currency));
 
-  function fill(order, price, at) {
+  /** What a market order of this size actually costs, given the ticker's own trading days. */
+  function costOf(symbol, type, quantity, price, at) {
+    return demoEstimate(symbol, type, quantity, at, price);
+  }
+
+  function fill(order, price, at, cost = null) {
     const currency = order.settlementCurrency ?? "USD";
     const notional = price * order.quantity;
     const fee = commission(notional);
@@ -104,6 +116,9 @@ export function createExchange(clock = Date.now) {
     if (!buying && (owned?.quantity ?? 0) < order.quantity) throw new Refused(`You have ${owned?.quantity ?? 0} ${order.symbol} to sell`);
     Object.assign(order, {
       status: "FILLED", price, feeAmount: fee, executedAt: isoAt(at),
+      referencePrice: cost?.referencePrice ?? null,
+      spreadCost: cost?.spreadCost ?? null,
+      impactCost: cost?.impactCost ?? null,
       realizedPnL: buying ? null : round((price - owned.avgCost) * order.quantity),
       settlementAmount: currency === "USD" ? null : round((buying ? notional + fee : notional - fee) / rate),
     });
@@ -124,7 +139,8 @@ export function createExchange(clock = Date.now) {
     const order = {
       id: id(), symbol: null, type: null, kind: "MARKET", status: "PENDING", quantity: 0, limitPrice: null, stopPrice: null, price: null, feeAmount: null,
       createdAt: isoAt(at), executedAt: null, realizedPnL: null, rejectionReason: null, settlementCurrency: null, settlementAmount: null, trailPercent: null,
-      note: null, linkedOrderId: null, takeProfitPrice: null, stopLossPrice: null, ...fields,
+      note: null, linkedOrderId: null, takeProfitPrice: null, stopLossPrice: null,
+      referencePrice: null, spreadCost: null, impactCost: null, ...fields,
     };
     orders.push(order);
     return order;
@@ -166,7 +182,10 @@ export function createExchange(clock = Date.now) {
     if (kind === "MARKET" && isOpen(symbol, now)) {
       const order = add(fields, now);
       try {
-        fill(order, price, now);
+        // A market order crosses the spread and moves the market by its own size; both are estimated
+        // from this ticker's own days, exactly as the server does it (see executionCost.js).
+        const cost = costOf(symbol, type, quantity, price, now);
+        fill(order, cost.estimatedFill, now, cost);
       } catch (error) {
         orders.splice(orders.indexOf(order), 1);
         throw error;
@@ -200,7 +219,10 @@ export function createExchange(clock = Date.now) {
       if (!isDue(order, price)) continue;
       const { id: orderId, symbol, type, quantity } = order;
       try {
-        fill(order, price, now);
+        // A limit order rests in the book at its own price, so it pays no spread. A stop, once it
+        // triggers, is a market order and pays what one costs.
+        const cost = order.kind === "LIMIT" ? null : costOf(symbol, type, quantity, price, now);
+        fill(order, cost ? cost.estimatedFill : price, now, cost);
         tell({ kind: "ORDER_FILLED", orderId, symbol, type, quantity, price, executedAt: order.executedAt });
       } catch (error) {
         Object.assign(order, { status: "REJECTED", held: 0, rejectionReason: error.message });
@@ -213,6 +235,25 @@ export function createExchange(clock = Date.now) {
       Object.assign(alert, { triggered: true, triggeredAt: isoAt(now) });
       tell({ kind: "ALERT_TRIGGERED", alertId: alert.id, symbol: alert.symbol, direction: alert.direction, targetPrice: alert.targetPrice, triggeredPrice: price, triggeredAt: alert.triggeredAt });
     }
+  }
+
+  /** As the server's BooksCheck. Shares are always worked out from the orders here, so only money can differ. */
+  function books() {
+    const differences = Object.keys(wallets).map((currency) => ({
+      item: `${currency} balance`, recorded: wallets[currency],
+      expected: round((currency === "USD" ? START_CASH : 0) + total(transactions.filter((t) => t.currency === currency), (t) => t.amount), 4),
+    })).filter((d) => Math.abs(d.recorded - d.expected) > 0.01);
+    return { balanced: differences.length === 0, entriesChecked: transactions.length + orders.filter((o) => o.status === "FILLED").length, differences, checkedAt: isoAt(clock()) };
+  }
+
+  function tax(year) {
+    const filled = orders.filter((o) => o.status === "FILLED").map((o) => ({
+      symbol: o.symbol, name: ticker(o.symbol).name, buy: o.type === "BUY", at: Date.parse(o.executedAt), quantity: o.quantity,
+      value: (o.price * o.quantity) / USD_PER.GBP, fee: o.feeAmount / USD_PER.GBP,
+    }));
+    const report = taxReport(filled, clock(), year);
+    if (!report) throw new Refused(`There are no trades in ${year}`);
+    return report;
   }
 
   function portfolio() {
@@ -312,6 +353,7 @@ export function createExchange(clock = Date.now) {
         symbol, name: ticker(symbol).name, volatility: enough ? round(yearly(theirs) * 100) : null,
         beta: enough ? round(covariance / total(theirs, (r) => (r - mean(theirs)) ** 2)) : null,
       } : null,
+      spread: holdingSpread(holdings, invested),
       checks: holdings.length === 0 ? [] : [
         atMost("LARGEST_HOLDING", (holdings[0].marketValue / totalValue) * 100, 25, holdings[0].symbol),
         { id: "SPREAD", passed: spread >= 5, value: spread, limit: 5, symbol: null },
@@ -319,6 +361,17 @@ export function createExchange(clock = Date.now) {
         atMost("FEES", (total(orders, (o) => o.feeAmount ?? 0) / amountPutIn) * 100, 1),
       ],
     };
+  }
+
+  /** The same arithmetic the backend does, over the demo's own daily closes. */
+  function holdingSpread(holdings, invested) {
+    if (holdings.length < 2 || invested <= 0) return null;
+    const day = 24 * 3600 * 1000;
+    const closes = (symbol) =>
+      Array.from({ length: 121 }, (_, i) => priceAt(symbol, clock() - (120 - i) * day));
+    return diversification(
+      holdings.map((h) => ({ symbol: h.symbol, weight: h.marketValue / invested, closes: closes(h.symbol) })),
+    );
   }
 
   function performance() {
@@ -416,6 +469,283 @@ export function createExchange(clock = Date.now) {
     if (!(Number(amount) > 0)) throw new Refused("The amount must be greater than zero");
     return Number(amount);
   };
+  const shown = ({ held, ...order }) => order; // eslint-disable-line no-unused-vars
+
+  /**
+   * What the demo account's own record says about how it trades. The demo's orders are real
+   * orders against made-up prices, so the same engine reads them as it would a real log.
+   */
+  function behaviour() {
+    const now = clock();
+    const fills = orders
+      .filter((o) => o.status === "FILLED" && o.executedAt)
+      .map((o) => ({ at: o.executedAt, symbol: o.symbol, buy: o.type === "BUY", quantity: Number(o.quantity), price: Number(o.price) }));
+    const symbols = [...new Set(fills.map((f) => f.symbol))];
+    const closes = {};
+    for (const symbol of symbols) {
+      const series = {};
+      // A year of daily closes behind today, which is what the follow-up window needs.
+      for (let back = 400; back >= 0; back--) {
+        const at = now - back * 86_400_000;
+        const day = new Date(at).toISOString().slice(0, 10);
+        if (!isTradingDay(day)) continue;
+        series[day] = priceAt(symbol, at);
+      }
+      closes[symbol] = series;
+    }
+    return behaviourMirror(fills, closes);
+  }
+
+  /** The day part of a moment, in UTC, which is what the money-weighted maths counts in. */
+  function isoDay(at) {
+    return new Date(at).toISOString().slice(0, 10);
+  }
+
+  /**
+   * What the money earned, next to how the investments did, next to the same money in a benchmark.
+   *
+   * The cash the account opened with is the first contribution: leaving it out would say the
+   * investor turned nothing into something.
+   */
+  function realReturn(symbol) {
+    const now = clock();
+    const today = isoDay(now);
+    const openedAt = Date.parse(orders[0].executedAt) - 60000;
+    const cashFlows = [
+      { on: isoDay(openedAt), amount: START_CASH },
+      ...flows().map((f) => ({ on: isoDay(f.at), amount: f.amount })),
+    ].sort((a, b) => a.on.localeCompare(b.on));
+
+    const nowWorth = portfolio().totalValue;
+    const mine = moneyWeighted(cashFlows, nowWorth, today);
+    const from = cashFlows[0].on;
+    const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
+    const old = days >= 30;
+
+    const points = history(null);
+    const total = points.at(-1).growth / points[0].growth;
+    const timeWeighted = old && total > 0 && days > 0 ? round((total ** (365 / days) - 1) * 100) : null;
+
+    let matched = null;
+    if (symbol) {
+      const name = ticker(symbol).symbol;
+      const counterfactual = matchedBenchmark(cashFlows, (day) => priceAt(name, Date.parse(`${day}T20:00:00Z`)), today);
+      const difference = mine.available && counterfactual.rate.available
+        ? round((mine.rate - counterfactual.rate.rate) * 100)
+        : null;
+      matched = {
+        symbol: name,
+        name: ticker(symbol).name,
+        moneyWeighted: counterfactual.rate.available ? round(counterfactual.rate.rate * 100) : null,
+        wouldBeWorth: Number.isFinite(counterfactual.endValue) ? round(counterfactual.endValue) : null,
+        difference,
+        missed: counterfactual.missed,
+      };
+    }
+
+    const rate = old && mine.available ? round(mine.rate * 100) : null;
+    const notes = [];
+    if (rate !== null && timeWeighted !== null) {
+      // One lump at the start makes the two measures the same thing by construction. Saying so is
+      // more use than explaining a gap that is not on the screen.
+      notes.push(cashFlows.filter((f) => f.amount !== 0).length <= 1
+        ? "You paid in once, at the start, so what your money earned and what the investments earned " +
+          "are the same number here. They only come apart once money goes in and out over time."
+        : "The gap between your return and the investments' own return is not a score for your timing. " +
+          "Paying money in regularly produces a gap all by itself, whatever the market then does. " +
+          "The comparison worth reading is yours against the benchmark on the same cash flows, " +
+          "because that holds the timing identical.");
+    }
+    if (!mine.unique) {
+      notes.push(
+        "Money went in, came out and went in again, so more than one yearly rate fits these flows. " +
+        "The one shown solves the equation; it is not the only number that does."
+      );
+    }
+    if (matched && matched.missed > 0) {
+      notes.push(`${matched.missed} of your contributions are older than the price record for ${matched.symbol}, so the comparison leaves them out on both sides.`);
+    }
+    notes.push(
+      "This is a paper-trading account. The prices are real and the fills are modelled, so these " +
+      "figures measure the decisions, not money that was ever at risk."
+    );
+
+    let headline;
+    if (!old) {
+      headline = `The account is ${days} ${days === 1 ? "day" : "days"} old. A yearly rate off that little would be arithmetic rather than information, so only the money is shown.`;
+    } else if (rate === null) {
+      headline = "There is no rate that fits these cash flows, so only the money is shown. What was made or lost is still exact.";
+    } else if (!matched || matched.moneyWeighted === null || matched.difference === null) {
+      headline = `Your money compounded at ${rate.toFixed(2)}% a year.`;
+    } else if (Math.abs(matched.difference) < 0.5) {
+      headline = `Your money compounded at ${rate.toFixed(2)}% a year. The same money in ${matched.symbol} would have come to much the same thing.`;
+    } else {
+      headline = `Your money compounded at ${rate.toFixed(2)}% a year. The same money, on the same days, in ${matched.symbol} would have compounded at ${matched.moneyWeighted.toFixed(2)}% \u2014 ${matched.difference > 0 ? "you are ahead by" : "you are behind by"} ${Math.abs(matched.difference).toFixed(2)} points a year.`;
+    }
+
+    return {
+      from, to: today,
+      moneyWeighted: rate,
+      unique: mine.unique,
+      timeWeighted,
+      matched,
+      paidIn: round(mine.paidIn),
+      takenOut: round(mine.takenOut),
+      nowWorth: round(nowWorth),
+      profit: round(mine.profit),
+      headline,
+      notes,
+    };
+  }
+
+  /**
+   * Daily bars for a symbol, with the day's real high and low.
+   *
+   * The demo's price function is defined continuously in time, so sampling it through the trading
+   * day gives the genuine high and low of that day in this world rather than invented ones.
+   */
+  function dailyBars(symbol, days) {
+    const bars = [];
+    let date = newYorkTime(new Date(clock() - days * DAY)).date;
+    const today = newYorkTime(new Date(clock())).date;
+    for (; date < today; date = addDays(date, 1)) {
+      if (!isTradingDay(date)) continue;
+      const open = opensAt(date);
+      const close = closesAt(date);
+      let high = -Infinity;
+      let low = Infinity;
+      // Every half hour through the session: enough to find the day's turning points.
+      for (let at = open; at <= close; at += DAY / 48) {
+        const price = priceAt(symbol, at);
+        if (price > high) high = price;
+        if (price < low) low = price;
+      }
+      bars.push({ high, low, close: priceAt(symbol, close) });
+    }
+    return bars;
+  }
+
+  /**
+   * What the account actually owns once the funds in it are opened up.
+   *
+   * The demo's fund list is deliberately partial, so this returns a range for the effective number
+   * of holdings rather than a number, exactly as the server does against a real provider's feed.
+   */
+  function concentration() {
+    const now = clock();
+    const rows = [...positions()].map(([symbol, p]) => ({ symbol, value: p.quantity * priceAt(symbol, now) }));
+    const funds = {};
+    for (const { symbol } of rows) {
+      if (FUNDS.has(symbol)) funds[symbol] = CONSTITUENTS[symbol] ?? [];
+    }
+    const look = lookThrough(rows, funds);
+    const percent = (x) => round(x * 100);
+    const name = (symbol) => (TICKERS.find((t) => t.symbol === symbol) ?? { name: symbol }).name;
+    const biggest = look.exposures[0] ?? null;
+    // One decimal in the prose, matching the screen: the second place would read as a measurement
+    // on a figure whose range is often several whole companies wide.
+    const count = (x) => x.toFixed(1);
+    const spread = look.holdings.certain
+      ? `Your money behaves like ${count(look.holdings.atLeast)} separate companies`
+      : `Your money behaves like somewhere between ${count(look.holdings.atLeast)} and ${count(look.holdings.atMost)} separate companies`;
+    const from = ` across ${rows.length} ${rows.length === 1 ? "position" : "positions"}.`;
+    // Kept apart from the headline: the panel shows the range in large type already, so repeating
+    // the same sentence under it would say everything twice.
+    const finding =
+      !biggest || biggest.share < 0.1
+        ? null
+        : `At least ${percent(biggest.share).toFixed(1)}% of your money is ${name(biggest.symbol)}`
+          + `${biggest.through === "BOTH" ? ", which you hold directly and again inside a fund" : ""}.`;
+    const headline =
+      rows.length === 0
+        ? "Nothing is held, so there is nothing to see through."
+        : finding === null
+          ? spread + from
+          : `${spread}${from} ${finding}`;
+    return {
+      invested: round(look.invested),
+      seenThrough: percent(look.seenThrough),
+      unattributed: percent(look.unattributed),
+      positions: rows.length,
+      holdsAtLeast: round(look.holdings.atLeast),
+      holdsAtMost: round(look.holdings.atMost),
+      certain: look.holdings.certain,
+      exposures: look.exposures.map((e) => ({
+        symbol: e.symbol, name: name(e.symbol), share: percent(e.share),
+        value: round(e.value), direct: round(e.direct), inside: round(e.inside),
+        twice: e.through === "BOTH",
+      })),
+      overlaps: look.overlaps.map((o) => ({ one: o.one, other: o.other, atLeastShared: percent(o.atLeastShared) })),
+      funds: Object.keys(funds).map((symbol) => ({
+        symbol,
+        name: name(symbol),
+        covered: percent(funds[symbol].reduce((total, c) => total + c.weight, 0)),
+        asOf: funds[symbol].length ? PUBLISHED_ON : null,
+        source: funds[symbol].length ? "The demo's made-up fund list" : null,
+        companies: funds[symbol].length,
+      })),
+      finding,
+      headline,
+      limitation:
+        "Shares are floors, not estimates: money inside a fund whose constituents are not loaded could "
+        + "hold more of the same companies, so every figure here can only go up as more is loaded. "
+        + "The effective number of holdings is a range for the same reason, and the two ends meet "
+        + "only when every fund held is fully known. Concentration is not by itself a mistake \u2014 a "
+        + "deliberate bet is still a bet. What this rules out is holding one by accident.",
+    };
+  }
+
+  /** Whether the stops on the open orders are far enough away to survive each share's movement. */
+  function stopCheck(days) {
+    const over = Math.max(1, Math.min(250, Number(days) || 20));
+    const rows = [];
+    for (const order of orders.filter((o) => o.status === "PENDING" && o.stopPrice > 0 && o.symbol)) {
+      const price = priceAt(order.symbol, clock());
+      const bars = dailyBars(order.symbol, 400);
+      const verdict = judgeStop(price, order.stopPrice, bars, over);
+      const percent = (x) => (Number.isFinite(x) ? round(x * 100) : null);
+      rows.push({
+        orderId: order.id,
+        symbol: order.symbol,
+        name: ticker(order.symbol).name,
+        price: round(price),
+        stopPrice: round(order.stopPrice),
+        awayPercent: percent(verdict.stopFraction),
+        atrMultiple: Number.isFinite(verdict.atrMultiple) ? round(verdict.atrMultiple) : null,
+        dailyMovePercent: percent(verdict.movement.dailySigma),
+        modelChance: percent(verdict.modelChance),
+        historicalChance: percent(verdict.historicalChance),
+        windows: verdict.windows,
+        insideTheNoise: verdict.insideTheNoise,
+        tailsMatter: verdict.tailsMatter,
+        verdict: verdict.verdict,
+      });
+    }
+    rows.sort((a, b) => (b.historicalChance ?? b.modelChance ?? -1) - (a.historicalChance ?? a.modelChance ?? -1));
+    const inside = rows.filter((r) => r.insideTheNoise).length;
+
+    let headline;
+    if (rows.length === 0) headline = "No open order has a stop on it.";
+    else if (inside === 0) headline = `Every stop is outside its share's ordinary movement over ${over} days.`;
+    else {
+      const which = rows.filter((r) => r.insideTheNoise).map((r) => r.symbol).join(", ");
+      headline = `${inside} ${inside === 1 ? "stop is" : "stops are"} inside the share's ordinary movement over ${over} days (${which}): more likely than not to be touched on an average stretch rather than a bad one.`;
+    }
+
+    return {
+      stops: rows,
+      insideTheNoise: inside,
+      days: over,
+      headline,
+      limitation:
+        "These say how often ordinary movement would reach the stop, from this share's own record and " +
+        "from a random walk with no trend. Neither knows anything about the company, and neither is a " +
+        "view on whether the stop is in the right place: a stop that is often touched may still be " +
+        "exactly where you want it if being wrong early is what you are paying for. What they rule out " +
+        "is a stop that is touched by a quiet week.",
+    };
+  }
+
   /**
    * What the account's cash is really worth once settlement is taken into account, and where the history spent
    * money that had not arrived. The arithmetic is in settlement.js, which the backend's copy is held to as well.
@@ -484,12 +814,16 @@ export function createExchange(clock = Date.now) {
     };
   }
 
-  const shown = ({ held, ...order }) => order; // eslint-disable-line no-unused-vars
-
   return {
-    tick, portfolio, history, benchmark, risk, performance, rebalance, changes, prices, positions, settlement,
+    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions, realReturn, stopCheck, concentration, settlement,
+    mirror: behaviour,
     subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
     status: () => ({ stocks: marketStatus(clock()), crypto: { open: true, nextOpen: null, nextClose: null } }),
+    executionCost: (symbol, side, quantity) => {
+      const now = clock();
+      const { symbol: known } = ticker(symbol);
+      return demoEstimate(known, side, Number(quantity), now, priceAt(known, now));
+    },
     orders: () => orders.map(shown).reverse(),
     place: (request) => shown(place(request)),
     replace(orderId, terms) {

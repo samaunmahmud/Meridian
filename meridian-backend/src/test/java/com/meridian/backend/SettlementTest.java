@@ -9,7 +9,7 @@ import com.meridian.backend.model.OrderKind;
 import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import com.meridian.backend.service.SettlementService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SettlementTest extends IntegrationTestBase {
 
     @Autowired SettlementService settlementService;
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
     @Autowired MarketCalendar marketCalendar;
 
     @Test
@@ -138,12 +138,12 @@ class SettlementTest extends IntegrationTestBase {
     }
 
     private void buy(User user, Ticker ticker, String quantity) {
-        portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.MARKET,
+        orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.MARKET,
                 new BigDecimal(quantity), null, null), user);
     }
 
     private void sell(User user, Ticker ticker, String quantity) {
-        portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.SELL, OrderKind.MARKET,
+        orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.SELL, OrderKind.MARKET,
                 new BigDecimal(quantity), null, null), user);
     }
 }

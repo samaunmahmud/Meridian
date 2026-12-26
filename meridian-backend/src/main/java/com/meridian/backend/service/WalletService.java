@@ -170,6 +170,7 @@ public class WalletService {
         if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new InvalidRequestException("Amount must be greater than zero");
         }
+        Amounts.requireStorable(request.amount(), "An amount");
 
         Portfolio portfolio = lockPortfolio(user);
         BigDecimal available = availableOf(portfolio, request.fromCurrency());
@@ -204,6 +205,7 @@ public class WalletService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new InvalidRequestException("Deposit amount must be greater than zero");
         }
+        Amounts.requireStorable(amount, "A deposit");
 
         Portfolio portfolio = lockPortfolio(user);
         BigDecimal newBalance = balanceOf(portfolio, currency).add(amount);
@@ -219,6 +221,7 @@ public class WalletService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new InvalidRequestException("Withdrawal amount must be greater than zero");
         }
+        Amounts.requireStorable(amount, "A withdrawal");
 
         Portfolio portfolio = lockPortfolio(user);
         BigDecimal available = availableOf(portfolio, currency);

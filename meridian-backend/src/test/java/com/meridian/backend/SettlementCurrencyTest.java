@@ -12,6 +12,7 @@ import com.meridian.backend.model.SupportedCurrency;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
 import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SettlementCurrencyTest extends IntegrationTestBase {
 
     @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
 
     @BeforeEach
     void eurIsWorthOnePointOneDollars() {
@@ -42,7 +44,7 @@ class SettlementCurrencyTest extends IntegrationTestBase {
         walletService.deposit(SupportedCurrency.EUR, new BigDecimal("1000.00"), user);
         Ticker ticker = newTicker("100.00");
 
-        OrderResponse order = portfolioService.placeOrder(market(ticker, OrderType.BUY, "2", SupportedCurrency.EUR), user);
+        OrderResponse order = orderService.placeOrder(market(ticker, OrderType.BUY, "2", SupportedCurrency.EUR), user);
 
         // $200 shares + $1.00 minimum commission = $201; 201 / 1.0945 = 183.6455... rounded UP to 183.6456 EUR
         assertThat(order.settlementCurrency()).isEqualTo(SupportedCurrency.EUR);
@@ -69,13 +71,13 @@ class SettlementCurrencyTest extends IntegrationTestBase {
         walletService.deposit(SupportedCurrency.EUR, new BigDecimal("10.00"), user);
         Ticker ticker = newTicker("100.00");
 
-        assertThatThrownBy(() -> portfolioService.placeOrder(market(ticker, OrderType.BUY, "2", SupportedCurrency.EUR), user))
+        assertThatThrownBy(() -> orderService.placeOrder(market(ticker, OrderType.BUY, "2", SupportedCurrency.EUR), user))
                 .isInstanceOf(InsufficientFundsException.class)
                 .hasMessageContaining("EUR");
 
         assertThat(balance(user, SupportedCurrency.EUR)).isEqualByComparingTo("10.00");
         assertThat(portfolioOf(user).getCashBalance()).isEqualByComparingTo("10000.00");
-        assertThat(portfolioService.getOrderHistory(user)).isEmpty();
+        assertThat(orderService.getOrderHistory(user)).isEmpty();
         assertThat(holdingRepository.findByPortfolioId(portfolioOf(user).getId())).isEmpty();
     }
 
@@ -85,7 +87,7 @@ class SettlementCurrencyTest extends IntegrationTestBase {
         Ticker ticker = newTicker("100.00");
         holdingRepository.save(new Holding(portfolioOf(user), ticker, new BigDecimal("3"), new BigDecimal("80.00")));
 
-        OrderResponse order = portfolioService.placeOrder(market(ticker, OrderType.SELL, "3", SupportedCurrency.EUR), user);
+        OrderResponse order = orderService.placeOrder(market(ticker, OrderType.SELL, "3", SupportedCurrency.EUR), user);
 
         // $300 - $1.00 commission = $299; x 0.995 / 1.10 = 270.4590... rounded DOWN
         assertThat(order.settlementAmount()).isEqualByComparingTo("270.4590");
@@ -101,7 +103,7 @@ class SettlementCurrencyTest extends IntegrationTestBase {
         Ticker ticker = newTicker("0.50");
         holdingRepository.save(new Holding(portfolioOf(user), ticker, new BigDecimal("1"), new BigDecimal("0.50")));
 
-        assertThatThrownBy(() -> portfolioService.placeOrder(market(ticker, OrderType.SELL, "1", SupportedCurrency.EUR), user))
+        assertThatThrownBy(() -> orderService.placeOrder(market(ticker, OrderType.SELL, "1", SupportedCurrency.EUR), user))
                 .isInstanceOf(InvalidRequestException.class)
                 .hasMessageContaining("commission");
     }
@@ -112,7 +114,7 @@ class SettlementCurrencyTest extends IntegrationTestBase {
         walletService.deposit(SupportedCurrency.EUR, new BigDecimal("250.00"), user);
         Ticker ticker = newTicker("100.00"); // 1 share = $101 = 92.2796 EUR
 
-        int succeeded = runConcurrently(10, () -> portfolioService.placeOrder(market(ticker, OrderType.BUY, "1", SupportedCurrency.EUR), user));
+        int succeeded = runConcurrently(10, () -> orderService.placeOrder(market(ticker, OrderType.BUY, "1", SupportedCurrency.EUR), user));
 
         assertThat(succeeded).isEqualTo(2); // 250 / 92.28 = 2.7
         assertThat(balance(user, SupportedCurrency.EUR)).isBetween(new BigDecimal("65.44"), new BigDecimal("65.45"));

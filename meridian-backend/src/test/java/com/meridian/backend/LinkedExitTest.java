@@ -13,7 +13,8 @@ import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.SupportedCurrency;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
+import com.meridian.backend.service.PendingOrderFiller;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -26,7 +27,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** A take-profit and a stop-loss on the same shares: whichever closes first closes the other. */
 class LinkedExitTest extends IntegrationTestBase {
 
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
+    @Autowired PendingOrderFiller pendingOrderFiller;
 
     private static BigDecimal n(String value) {
         return value == null ? null : new BigDecimal(value);
@@ -34,7 +36,7 @@ class LinkedExitTest extends IntegrationTestBase {
 
     private OrderResponse order(User user, Ticker t, OrderType type, OrderKind kind, String qty, String limit, String stop,
                                 String takeProfit, String stopLoss) {
-        return portfolioService.placeOrder(new OrderRequest(t.getSymbol(), type, kind, n(qty), n(limit), n(stop),
+        return orderService.placeOrder(new OrderRequest(t.getSymbol(), type, kind, n(qty), n(limit), n(stop),
                 null, null, n(takeProfit), n(stopLoss)), user);
     }
 
@@ -58,7 +60,7 @@ class LinkedExitTest extends IntegrationTestBase {
 
     private void tick(Ticker ticker, String price) {
         setPrice(ticker, price);
-        portfolioService.checkPendingOrders(ticker, n(price));
+        pendingOrderFiller.checkPendingOrders(ticker, n(price));
     }
 
     @Test
@@ -105,7 +107,7 @@ class LinkedExitTest extends IntegrationTestBase {
         order(user, ticker, OrderType.SELL, OrderKind.LIMIT, "2", "130", null, null, null); // an unrelated order keeps its 2
         OrderResponse half = order(user, ticker, OrderType.SELL, OrderKind.LIMIT, "3", "120", null, null, "90");
 
-        portfolioService.cancelOrder(half.linkedOrderId(), user);
+        orderService.cancelOrder(half.linkedOrderId(), user);
 
         assertThat(stored(half.id()).getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(reserved(user, ticker)).isEqualByComparingTo("2");
@@ -117,7 +119,7 @@ class LinkedExitTest extends IntegrationTestBase {
         User user = ownerOf(ticker, "5");
         OrderResponse half = order(user, ticker, OrderType.SELL, OrderKind.LIMIT, "5", "120", null, null, "90");
 
-        OrderResponse changed = portfolioService.replaceOrder(half.id(), new ReplaceOrderRequest(n("4"), n("130"), null, null), user);
+        OrderResponse changed = orderService.replaceOrder(half.id(), new ReplaceOrderRequest(n("4"), n("130"), null, null), user);
 
         assertThat(changed.limitPrice()).isEqualByComparingTo("130");
         Order stop = stored(changed.linkedOrderId());
@@ -126,7 +128,7 @@ class LinkedExitTest extends IntegrationTestBase {
         assertThat(pending(user)).hasSize(2);
         assertThat(reserved(user, ticker)).isEqualByComparingTo("4");
 
-        assertThatThrownBy(() -> portfolioService.replaceOrder(changed.id(), new ReplaceOrderRequest(n("9"), n("130"), null, null), user))
+        assertThatThrownBy(() -> orderService.replaceOrder(changed.id(), new ReplaceOrderRequest(n("9"), n("130"), null, null), user))
                 .isInstanceOf(InsufficientSharesException.class);
         assertThat(stored(changed.id()).getStatus()).isEqualTo(OrderStatus.PENDING); // rolled back
         assertThat(stored(stop.getId()).getStatus()).isEqualTo(OrderStatus.PENDING);
@@ -177,10 +179,10 @@ class LinkedExitTest extends IntegrationTestBase {
         User user = newUser("1000.00");
         OrderResponse buy = order(user, ticker, OrderType.BUY, OrderKind.LIMIT, "2", "95", null, "120", "90");
 
-        OrderResponse changed = portfolioService.replaceOrder(buy.id(), new ReplaceOrderRequest(n("1"), n("92"), null, null), user);
+        OrderResponse changed = orderService.replaceOrder(buy.id(), new ReplaceOrderRequest(n("1"), n("92"), null, null), user);
         assertThat(changed.takeProfitPrice()).isEqualByComparingTo("120");
         assertThat(changed.stopLossPrice()).isEqualByComparingTo("90");
-        assertThatThrownBy(() -> portfolioService.replaceOrder(changed.id(), new ReplaceOrderRequest(n("1"), n("85"), null, null), user))
+        assertThatThrownBy(() -> orderService.replaceOrder(changed.id(), new ReplaceOrderRequest(n("1"), n("85"), null, null), user))
                 .isInstanceOf(InvalidRequestException.class); // the stop would be above the new limit
     }
 
@@ -189,7 +191,7 @@ class LinkedExitTest extends IntegrationTestBase {
         setFxRate(SupportedCurrency.EUR, "1.10");
         Ticker ticker = newTicker("100.00");
         User user = ownerOf(ticker, "1");
-        portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.SELL, OrderKind.LIMIT, n("1"), n("120"), null,
+        orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.SELL, OrderKind.LIMIT, n("1"), n("120"), null,
                 SupportedCurrency.EUR, null, null, n("90")), user);
         tick(ticker, "90.00");
         assertThat(balance(user, SupportedCurrency.EUR)).isPositive();

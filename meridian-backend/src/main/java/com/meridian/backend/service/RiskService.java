@@ -8,6 +8,7 @@ import com.meridian.backend.dto.RiskResponse.Check;
 import com.meridian.backend.dto.RiskResponse.CheckId;
 import com.meridian.backend.dto.RiskResponse.Drawdown;
 import com.meridian.backend.dto.RiskResponse.Point;
+import com.meridian.backend.dto.RiskResponse.Spread;
 import com.meridian.backend.exception.TickerNotFoundException;
 import com.meridian.backend.market.MarketCalendar;
 import com.meridian.backend.model.AssetType;
@@ -18,6 +19,7 @@ import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
 import com.meridian.backend.repository.OrderRepository;
 import com.meridian.backend.repository.PortfolioRepository;
+import com.meridian.backend.repository.PriceHistoryRepository;
 import com.meridian.backend.repository.TickerRepository;
 import com.meridian.backend.service.BenchmarkService.GrowthHistory;
 import org.springframework.beans.factory.annotation.Value;
@@ -57,6 +59,7 @@ public class RiskService {
     private final PortfolioService portfolioService;
     private final PortfolioRepository portfolioRepository;
     private final TickerRepository tickerRepository;
+    private final PriceHistoryRepository priceHistoryRepository;
     private final OrderRepository orderRepository;
     private final MarketCalendar marketCalendar;
     private final Clock clock;
@@ -64,12 +67,14 @@ public class RiskService {
 
     public RiskService(BenchmarkService benchmarkService, PortfolioService portfolioService,
                        PortfolioRepository portfolioRepository, TickerRepository tickerRepository,
+                       PriceHistoryRepository priceHistoryRepository,
                        OrderRepository orderRepository, MarketCalendar marketCalendar, Clock clock,
                        @Value("${risk.free-rate-percent:0}") BigDecimal riskFreePercent) {
         this.benchmarkService = benchmarkService;
         this.portfolioService = portfolioService;
         this.portfolioRepository = portfolioRepository;
         this.tickerRepository = tickerRepository;
+        this.priceHistoryRepository = priceHistoryRepository;
         this.orderRepository = orderRepository;
         this.marketCalendar = marketCalendar;
         this.clock = clock;
@@ -104,7 +109,8 @@ public class RiskService {
                 riskFreePercent,
                 drawdown(times, growth),
                 ticker == null ? null : benchmark(ticker, times, growth, closes),
-                checks(user, valuation));
+                checks(user, valuation),
+                spread(valuation));
     }
 
     private static Drawdown drawdown(List<Instant> times, double[] growth) {
@@ -176,6 +182,51 @@ public class RiskService {
         return new Benchmark(ticker.getSymbol(), ticker.getName(),
                 enough ? round(RiskMath.beta(toArray(mine), toArray(theirs))) : null,
                 enough ? percent(RiskMath.annualVolatility(toArray(theirs))) : null);
+    }
+
+    /**
+     * How spread out the holdings really are, from how they move rather than from how many there
+     * are. The existing SPREAD check counts holdings by weight, which says five evenly split
+     * positions are five bets even when all five are the same bet in different clothes.
+     *
+     * <p>Null, rather than an empty shape, when fewer than two holdings have enough price history:
+     * there is nothing to say about how one thing moves with itself.
+     */
+    private Spread spread(PortfolioResponse valuation) {
+        BigDecimal held = valuation.holdingsValue();
+        if (held == null || held.signum() <= 0 || valuation.holdings().size() < 2) {
+            return null;
+        }
+        List<Diversification.Holding> holdings = new ArrayList<>();
+        for (HoldingResponse holding : valuation.holdings()) {
+            Long tickerId = tickerRepository.findBySymbol(holding.symbol()).map(Ticker::getId).orElse(null);
+            List<Double> closes = tickerId == null ? List.of() : dailyCloses(tickerId);
+            holdings.add(new Diversification.Holding(holding.symbol(),
+                    holding.marketValue().divide(held, 8, RoundingMode.HALF_UP).doubleValue(), closes));
+        }
+        Diversification.Spread worked = Diversification.of(holdings);
+        if (worked == null) {
+            return null;
+        }
+        return new Spread(worked.ratio(), worked.independentBets(), worked.holdingsCounted(),
+                worked.portfolioVol(), worked.averageVol(), worked.averageCorrelation(),
+                worked.closestPair() == null ? null
+                        : new RiskResponse.Pair(worked.closestPair().a(), worked.closestPair().b(),
+                                worked.closestPair().correlation()),
+                worked.skipped(), worked.summary());
+    }
+
+    /**
+     * One close a trading day for a ticker, oldest first. The price feed records many points a day,
+     * so the last of each day is taken: a correlation worked out from intraday ticks would measure
+     * when the provider was polled as much as how the price moved.
+     */
+    private List<Double> dailyCloses(Long tickerId) {
+        Map<LocalDate, BigDecimal> lastOfDay = new TreeMap<>();
+        for (PriceHistory point : priceHistoryRepository.findByTickerIdOrderByRecordedAtDesc(tickerId)) {
+            lastOfDay.putIfAbsent(marketCalendar.dayOf(point.getRecordedAt()), point.getPrice());
+        }
+        return lastOfDay.values().stream().map(BigDecimal::doubleValue).toList();
     }
 
     private List<Check> checks(User user, PortfolioResponse valuation) {

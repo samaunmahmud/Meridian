@@ -144,6 +144,11 @@ export function getMarketStatus() {
  * referencePrice, change, changePercent, recordedAt, referenceAt }. Stocks move from the previous close,
  * crypto over 24 hours.
  */
+/** What a market order of this size would cost beyond the price on the screen, before placing it. */
+export function getExecutionCost(symbol, side, quantity) {
+  return apiFetch(`/market/${encodeURIComponent(symbol)}/execution-cost?side=${side}&quantity=${quantity}`);
+}
+
 export function getMovers(limit = 5) {
   return apiFetch(`/market/movers?limit=${limit}`);
 }
@@ -263,6 +268,45 @@ export function getRisk(range, symbol) {
 }
 
 /**
+ * What your own trade log says about how you trade: the disposition effect, measured.
+ *
+ * Every other paper platform reports the score. This reports the behaviour, which is the thing a
+ * simulator is actually able to teach you.
+ */
+export function getMirror() {
+  return apiFetch("/portfolio/mirror");
+}
+
+/**
+ * What the money earned, which is not the same question as how the investments did.
+ *
+ * `symbol` names a benchmark to run the same cash flows through, on the same days. That pairing is
+ * the only fair comparison of the two.
+ */
+export function getRealReturn(symbol) {
+  return apiFetch(`/portfolio/real-return${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`);
+}
+
+/**
+ * Whether the stops on the open orders are far enough away to survive each share's own movement.
+ *
+ * `days` is the holding period the figures are quoted over; twenty by default, about a trading month.
+ */
+export function getStopCheck(days) {
+  return apiFetch(`/portfolio/stops${days ? `?days=${encodeURIComponent(days)}` : ""}`);
+}
+
+/**
+ * What the portfolio owns once the funds in it are opened up.
+ *
+ * Shares come back as floors and the effective holdings figure as a range, because published
+ * constituent lists stop at the top holdings.
+ */
+export function getConcentration() {
+  return apiFetch("/portfolio/concentration");
+}
+
+/**
  * What the cash is really worth once settlement is taken into account: { asOf, currencies: [{ currency, settled,
  * unsettled, total }], pending: [{ orderId, symbol, amount, currency, tradeDate, settlementDate, daysAway }],
  * violations: [{ sellOrderId, buyOrderId, symbol, currency, tradeDate, fundsSettleOn, unsettledUsed, withinYear }],
@@ -296,6 +340,15 @@ export function setOrderNote(id, note) {
 
 export function cancelOrder(id) {
   return apiFetch(`/orders/${id}`, { method: "DELETE" });
+}
+
+/** The UK capital gains report for a tax year such as "2026-27" (the current one without it), in pounds. */
+export function getTaxReport(year) {
+  return apiFetch(`/portfolio/tax${year ? `?year=${encodeURIComponent(year)}` : ""}`);
+}
+
+export function checkBooks() {
+  return apiFetch("/portfolio/books");
 }
 
 export function getTransactions() {

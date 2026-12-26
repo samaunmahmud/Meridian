@@ -72,7 +72,7 @@ class FinnhubProviderTest {
     @Test
     void ratesComeFromFrankfurterWithoutTheFinnhubKey() {
         server.expect(requestTo("https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,GBP"))
-                .andExpect(request -> assertThat(request.getHeaders().containsKey("X-Finnhub-Token")).isFalse())
+                .andExpect(request -> assertThat(request.getHeaders().containsHeader("X-Finnhub-Token")).isFalse())
                 .andRespond(withSuccess("{\"amount\":1.0,\"base\":\"USD\",\"date\":\"2026-10-09\",\"rates\":{\"EUR\":0.8,\"GBP\":0.5}}", MediaType.APPLICATION_JSON));
 
         assertThat(provider.fetchUsdRate(SupportedCurrency.EUR)).isEqualByComparingTo("1.25");

@@ -98,5 +98,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Only checks that both images still build; nothing is pushed anywhere.
-      - run: docker build ./meridian-backend
-      - run: docker build ./meridian-frontend
+      # The layers are cached between runs: downloading every Maven dependency each time ran into
+      # Maven Central's limit for shared runners (429 Too Many Requests).
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: meridian-backend
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: meridian-frontend
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max

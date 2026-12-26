@@ -173,9 +173,9 @@ public class SettlementService {
      * Everything that moved cash without being a trade: deposits, withdrawals, dividends, fees and currency
      * conversions. Each is settled the moment it happens — none of them is anybody's unsettled proceeds.
      *
-     * <p>The sign is taken from the transaction type rather than from the stored amount, because the two do not
-     * agree across the table: a withdrawal is stored positive even though it leaves the account, while a buy and
-     * a fee are stored negative.
+     * <p>The sign comes from the transaction type rather than from the stored amount. Both writers now store a
+     * withdrawal negative, but rows written before that fix carry it positive, and a database that has been
+     * running since then still holds them. Reading the type is right for both.
      */
     private List<CashLedger.Movement> movements(List<Transaction> transactions) {
         List<CashLedger.Movement> movements = new ArrayList<>();

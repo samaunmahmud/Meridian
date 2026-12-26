@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -34,9 +35,26 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Long> findIdsByTickerIdAndStatus(@Param("tickerId") Long tickerId, @Param("status") OrderStatus status);
 
     // Tickers that someone is waiting on: the price poller asks for these first at the open.
+    /** How many orders are waiting to fill, for the metrics gauge. */
+    @Query("select count(o) from Order o where o.status = com.meridian.backend.model.OrderStatus.PENDING")
+    long countPending();
+
     @Query("select distinct o.ticker.id from Order o where o.status = :status")
     List<Long> findDistinctTickerIdsByStatus(@Param("status") OrderStatus status);
 
     @Query("select o.portfolio.id from Order o where o.id = :id")
     Optional<Long> findPortfolioIdById(@Param("id") Long id);
+
+    interface ShareTotal {
+        String getSymbol();
+        OrderType getType();
+        BigDecimal getQuantity();
+        long getEntries();
+    }
+
+    /** Shares ever bought and sold, per ticker and side. */
+    @Query("select o.ticker.symbol as symbol, o.type as type, sum(o.quantity) as quantity, count(o) as entries from Order o "
+            + "where o.portfolio.id = :portfolioId and o.status = com.meridian.backend.model.OrderStatus.FILLED "
+            + "group by o.ticker.symbol, o.type")
+    List<ShareTotal> filledShares(@Param("portfolioId") Long portfolioId);
 }

@@ -9,7 +9,7 @@ import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
 import com.meridian.backend.service.PerformanceService;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -20,11 +20,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PerformanceTest extends IntegrationTestBase {
 
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
     @Autowired PerformanceService performanceService;
 
     private OrderResponse trade(User user, Ticker t, OrderType type, String qty) {
-        return portfolioService.placeOrder(
+        return orderService.placeOrder(
                 new OrderRequest(t.getSymbol(), type, OrderKind.MARKET, new BigDecimal(qty), null, null), user);
     }
 
@@ -78,7 +78,7 @@ class PerformanceTest extends IntegrationTestBase {
         setPrice(a, "104.50");
         trade(user, a, OrderType.SELL, "2");
 
-        List<OrderResponse> history = portfolioService.getOrderHistory(user);
+        List<OrderResponse> history = orderService.getOrderHistory(user);
 
         OrderResponse sell = history.stream().filter(o -> o.type() == OrderType.SELL).findFirst().orElseThrow();
         OrderResponse buy = history.stream().filter(o -> o.type() == OrderType.BUY).findFirst().orElseThrow();
