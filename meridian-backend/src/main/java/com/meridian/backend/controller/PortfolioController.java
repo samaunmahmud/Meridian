@@ -13,6 +13,7 @@ import com.meridian.backend.dto.RebalanceResponse;
 import com.meridian.backend.dto.ReplaceOrderRequest;
 import com.meridian.backend.dto.RiskResponse;
 import com.meridian.backend.dto.TargetsRequest;
+import com.meridian.backend.dto.TaxReportResponse;
 import com.meridian.backend.dto.TransactionResponse;
 import com.meridian.backend.dto.WithdrawRequest;
 import com.meridian.backend.model.User;
@@ -24,6 +25,7 @@ import com.meridian.backend.service.PortfolioService;
 import com.meridian.backend.service.OrderService;
 import com.meridian.backend.service.RebalanceService;
 import com.meridian.backend.service.RiskService;
+import com.meridian.backend.service.TaxReportService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,10 +43,12 @@ public class PortfolioController {
     private final RiskService riskService;
     private final IdempotencyService idempotency;
     private final BooksCheck booksCheck;
+    private final TaxReportService taxReport;
 
     public PortfolioController(PortfolioService portfolioService, OrderService orderService, PerformanceService performanceService,
                                BenchmarkService benchmarkService, RebalanceService rebalanceService,
-                               RiskService riskService, IdempotencyService idempotency, BooksCheck booksCheck) {
+                               RiskService riskService, IdempotencyService idempotency, BooksCheck booksCheck,
+                               TaxReportService taxReport) {
         this.portfolioService = portfolioService;
         this.orderService = orderService;
         this.performanceService = performanceService;
@@ -53,6 +57,7 @@ public class PortfolioController {
         this.riskService = riskService;
         this.idempotency = idempotency;
         this.booksCheck = booksCheck;
+        this.taxReport = taxReport;
     }
 
     @GetMapping("/portfolio")
@@ -115,6 +120,12 @@ public class PortfolioController {
     @GetMapping("/portfolio/books")
     public BooksCheckResponse checkBooks(@AuthenticationPrincipal User user) {
         return booksCheck.check(user);
+    }
+
+    // UK capital gains for a tax year such as 2026-27 (the current one by default).
+    @GetMapping("/portfolio/tax")
+    public TaxReportResponse getTaxReport(@AuthenticationPrincipal User user, @RequestParam(required = false) String year) {
+        return taxReport.report(user, year);
     }
 
     @GetMapping("/portfolio/transactions")

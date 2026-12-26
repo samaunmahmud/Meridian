@@ -39,6 +39,7 @@ const PortfolioSummary = lazy(() => import("./components/PortfolioSummary"));
 const PortfolioAllocation = lazy(() => import("./components/PortfolioAllocation"));
 const PerformancePanel = lazy(() => import("./components/PerformancePanel"));
 const BenchmarkChart = lazy(() => import("./components/BenchmarkChart"));
+const TaxPanel = lazy(() => import("./components/TaxPanel"));
 const RiskPanel = lazy(() => import("./components/RiskPanel"));
 
 const TITLES = {
@@ -401,6 +402,7 @@ export default function App() {
                   <RiskPanel refreshKey={refreshKey} symbol={benchmark} onSelect={openStock} />
                   <RebalancePanel refreshKey={refreshKey} onTrade={handleTrade} />
                   <PerformancePanel refreshKey={refreshKey} onSelect={openStock} />
+                  <TaxPanel refreshKey={refreshKey} />
                   <OrderHistory refreshKey={refreshKey} onChanged={handleOrderPlaced} />
                 </div>
                 <div className="space-y-6 min-w-0">

@@ -288,6 +288,11 @@ export function cancelOrder(id) {
   return apiFetch(`/orders/${id}`, { method: "DELETE" });
 }
 
+/** The UK capital gains report for a tax year such as "2026-27" (the current one without it), in pounds. */
+export function getTaxReport(year) {
+  return apiFetch(`/portfolio/tax${year ? `?year=${encodeURIComponent(year)}` : ""}`);
+}
+
 export function checkBooks() {
   return apiFetch("/portfolio/books");
 }

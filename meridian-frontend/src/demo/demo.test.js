@@ -181,7 +181,9 @@ describe.skipIf(!existsSync(DTO))("the demo's answers match the server's", () =>
 
   it.each([
     ["/portfolio", "PortfolioResponse"], ["/portfolio", "HoldingResponse", (r) => r.holdings[0]], ["/portfolio/history", "PortfolioSnapshotResponse", (r) => r[0]],
-    ["/orders", "OrderResponse", (r) => r[0]], ["/portfolio/transactions", "TransactionResponse", (r) => r[0]], ["/portfolio/books", "BooksCheckResponse"], ["/wallets", "WalletResponse", (r) => r[0]],
+    ["/orders", "OrderResponse", (r) => r[0]], ["/portfolio/transactions", "TransactionResponse", (r) => r[0]], ["/portfolio/books", "BooksCheckResponse"],
+    ["/portfolio/tax", "TaxReportResponse"], ["/portfolio/tax", "TaxReportResponse.Sale", (r) => r.sales[0]], ["/portfolio/tax", "TaxReportResponse.Match", (r) => r.sales[0].matches[0]], ["/portfolio/tax", "TaxReportResponse.BuyBack", (r) => r.buyBacks[0]],
+    ["/wallets", "WalletResponse", (r) => r[0]],
     ["/fx-rates", "FxRateResponse", (r) => r[0]], ["/alerts", "AlertResponse", (r) => r[0]], ["/watchlist", "WatchlistItemResponse", (r) => r[0]],
     ["/market/changes", "MoverResponse", (r) => r[0]], ["/market/movers", "MoversResponse"], ["/tickers", "TickerResponse", (r) => r[0]],
     ["/prices/NVDA?range=1M", "PricePointResponse", (r) => r[0]], ["/dividends/KO", "DividendInfoResponse"], ["/auth/me", "AuthResponse"],

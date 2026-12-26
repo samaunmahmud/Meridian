@@ -173,6 +173,7 @@ public class PendingOrderFiller {
 
         order.setPrice(fillPrice);
         order.setFeeAmount(execution.fee());
+        order.setUsdPerGbp(execution.usdPerGbp());
         if (settlement != SupportedCurrency.USD) {
             order.setSettlementAmount(execution.settlementAmount()); // what actually moved, at the fill-time rate
         }
