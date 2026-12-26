@@ -112,6 +112,14 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Fails the build when code crosses a boundary (ArchitectureTest) -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <version>1.5.1</version>
+            <scope>test</scope>
+        </dependency>
+
         <!-- In-memory database so tests run without MySQL -->
         <dependency>
             <groupId>com.h2database</groupId>
