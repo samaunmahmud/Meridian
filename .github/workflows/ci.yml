@@ -91,6 +91,22 @@ jobs:
       - run: pip install 'numpy==2.5.3' 'scipy==1.18.1'
       - run: python3 tools/tail_risk_reference.py --check
 
+  settlement-reference:
+    name: Settlement against an independent reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The Java (SettlementRules.java, CashLedger.java) and the browser demo (settlement.js) both assert the
+      # figures in docs/settlement/expected.properties. This reworks those figures from the trade history in
+      # docs/settlement/ with numpy's business-day arithmetic over an explicitly listed NYSE holiday calendar,
+      # straight from the published settlement rules, so the two implementations are pinned to date arithmetic
+      # neither of them produced. If any of them moves, this job says which.
+      - run: pip install 'numpy==2.5.3'
+      - run: python3 tools/settlement_reference.py --check
+
   docker-images:
     name: Docker images build
     runs-on: ubuntu-latest

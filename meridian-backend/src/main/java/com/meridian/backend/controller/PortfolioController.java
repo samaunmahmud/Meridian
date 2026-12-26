@@ -15,6 +15,7 @@ import com.meridian.backend.dto.RebalanceResponse;
 import com.meridian.backend.dto.ReplaceOrderRequest;
 import com.meridian.backend.dto.RealReturnResponse;
 import com.meridian.backend.dto.RiskResponse;
+import com.meridian.backend.dto.SettlementResponse;
 import com.meridian.backend.dto.StopCheckResponse;
 import com.meridian.backend.dto.TargetsRequest;
 import com.meridian.backend.dto.TaxReportResponse;
@@ -31,6 +32,7 @@ import com.meridian.backend.service.PortfolioService;
 import com.meridian.backend.service.OrderService;
 import com.meridian.backend.service.RebalanceService;
 import com.meridian.backend.service.RiskService;
+import com.meridian.backend.service.SettlementService;
 import com.meridian.backend.service.StopCheckService;
 import com.meridian.backend.service.performance.RealReturnService;
 import com.meridian.backend.service.TaxReportService;
@@ -50,6 +52,7 @@ public class PortfolioController {
     private final RebalanceService rebalanceService;
     private final RiskService riskService;
     private final MirrorService mirrorService;
+    private final SettlementService settlementService;
     private final IdempotencyService idempotency;
     private final BooksCheck booksCheck;
     private final TaxReportService taxReport;
@@ -59,7 +62,8 @@ public class PortfolioController {
 
     public PortfolioController(PortfolioService portfolioService, OrderService orderService, PerformanceService performanceService,
                                BenchmarkService benchmarkService, RebalanceService rebalanceService,
-                               RiskService riskService, IdempotencyService idempotency, BooksCheck booksCheck,
+                               RiskService riskService, SettlementService settlementService,
+                               IdempotencyService idempotency, BooksCheck booksCheck,
                                TaxReportService taxReport, MirrorService mirrorService,
                                RealReturnService realReturnService, StopCheckService stopCheckService,
                                ConcentrationService concentrationService) {
@@ -72,6 +76,7 @@ public class PortfolioController {
         this.benchmarkService = benchmarkService;
         this.rebalanceService = rebalanceService;
         this.riskService = riskService;
+        this.settlementService = settlementService;
         this.idempotency = idempotency;
         this.booksCheck = booksCheck;
         this.taxReport = taxReport;
@@ -154,6 +159,13 @@ public class PortfolioController {
     @GetMapping("/portfolio/mirror")
     public MirrorResponse getMirror(@AuthenticationPrincipal User user) {
         return mirrorService.report(user);
+    }
+
+    // What the cash is really worth once settlement is taken into account, and where the history spent money
+    // that had not arrived yet. Read-only: nothing here holds an order up.
+    @GetMapping("/portfolio/settlement")
+    public SettlementResponse getSettlement(@AuthenticationPrincipal User user) {
+        return settlementService.report(user);
     }
 
     @GetMapping("/portfolio/rebalance")

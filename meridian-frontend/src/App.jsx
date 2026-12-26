@@ -45,6 +45,7 @@ const MirrorPanel = lazy(() => import("./components/MirrorPanel"));
 const RealReturnPanel = lazy(() => import("./components/RealReturnPanel"));
 const StopCheckPanel = lazy(() => import("./components/StopCheckPanel"));
 const ConcentrationPanel = lazy(() => import("./components/ConcentrationPanel"));
+const SettlementPanel = lazy(() => import("./components/SettlementPanel"));
 
 const TITLES = {
   home: "Home",
@@ -417,6 +418,9 @@ export default function App() {
                   <MirrorPanel refreshKey={refreshKey} />
                   <RebalancePanel refreshKey={refreshKey} onTrade={handleTrade} />
                   <PerformancePanel refreshKey={refreshKey} onSelect={openStock} />
+                  {/* Performance says what the trades earned. This says when the money behind them
+                      actually arrives, and where spending it early would have cost you. */}
+                  <SettlementPanel refreshKey={refreshKey} />
                   <TaxPanel refreshKey={refreshKey} />
                   <OrderHistory refreshKey={refreshKey} onChanged={handleOrderPlaced} />
                 </div>

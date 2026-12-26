@@ -306,6 +306,16 @@ export function getConcentration() {
   return apiFetch("/portfolio/concentration");
 }
 
+/**
+ * What the cash is really worth once settlement is taken into account: { asOf, currencies: [{ currency, settled,
+ * unsettled, total }], pending: [{ orderId, symbol, amount, currency, tradeDate, settlementDate, daysAway }],
+ * violations: [{ sellOrderId, buyOrderId, symbol, currency, tradeDate, fundsSettleOn, unsettledUsed, withinYear }],
+ * violationsInYear, restrictedUntil }. Read-only: nothing here holds an order up.
+ */
+export function getSettlement() {
+  return apiFetch("/portfolio/settlement");
+}
+
 export function getOrders() {
   return apiFetch("/orders");
 }

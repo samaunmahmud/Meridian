@@ -53,6 +53,7 @@ const ROUTES = {
   "GET /portfolio/performance": () => current().performance(),
   "GET /portfolio/benchmark": ({ query }) => current().benchmark(query.symbol, query.range),
   "GET /portfolio/risk": ({ query }) => current().risk(query.range, query.symbol),
+  "GET /portfolio/settlement": () => current().settlement(),
   "GET /portfolio/rebalance": () => current().rebalance(),
   "GET /portfolio/mirror": () => current().mirror(),
   "GET /portfolio/real-return": ({ query }) => current().realReturn(query.symbol),

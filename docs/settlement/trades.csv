@@ -1,0 +1,29 @@
+# A worked example for Meridian's settlement arithmetic. Fictional trades on fictional symbols, dated to
+# cross the two days on which a settlement cycle changed and to walk an account into a restriction.
+# Columns: order_id,trade_date,symbol,venue,side,quantity,amount,currency
+# amount is the cash paid (BUY) or received (SELL), always positive.
+#
+# 1-3   a sale on the old US T+2 cycle, the proceeds spent before they arrive, and the position held until
+#       after they do -- which is what makes it legitimate.
+# 4-5   crypto, which settles on confirmation, so nothing is ever outstanding.
+# 6-11  three same-day round trips on money that has not arrived: a good faith violation each time, and a
+#       settled-cash restriction on the third.
+# 12-14 the UK and EU move to T+1: a Friday trade and the Monday trade three days later settle on the same day.
+order_id,trade_date,symbol,venue,side,quantity,amount,currency
+1,2024-05-23,ACME,US,SELL,100,5000.00,USD
+2,2024-05-24,BRIK,US,BUY,40,4500.00,USD
+3,2024-05-30,BRIK,US,SELL,40,4650.00,USD
+4,2024-06-03,COIN-X,CRYPTO,BUY,2,3000.00,USD
+5,2024-06-03,COIN-X,CRYPTO,SELL,2,3050.00,USD
+6,2024-09-26,DELT,US,SELL,50,6000.00,USD
+7,2024-09-26,ECHO,US,BUY,30,8000.00,USD
+8,2024-09-26,ECHO,US,SELL,30,8100.00,USD
+9,2024-10-03,FOXT,US,SELL,20,2500.00,USD
+10,2024-10-03,GAMM,US,BUY,25,15000.00,USD
+11,2024-10-03,GAMM,US,SELL,25,15150.00,USD
+12,2024-10-10,HOTL,US,SELL,10,1800.00,USD
+13,2024-10-10,IRIS,US,BUY,12,16000.00,USD
+14,2024-10-10,IRIS,US,SELL,12,16120.00,USD
+15,2027-10-08,JUNO,UK_EU,BUY,200,3000.00,GBP
+16,2027-10-11,KILO,UK_EU,BUY,150,2400.00,GBP
+17,2027-10-13,KILO,UK_EU,SELL,150,2500.00,GBP

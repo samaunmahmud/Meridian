@@ -7,6 +7,7 @@ import { demoEstimate } from "./executionCost";
 import { mirror as behaviourMirror } from "./mirror";
 import { matched as matchedBenchmark, moneyWeighted } from "./realReturn";
 import { judge as judgeStop } from "./stops";
+import { replay as replaySettlement, settlementDate, violationsInWindow } from "./settlement";
 import { CONSTITUENTS, FUNDS, priceAt, PUBLISHED_ON, TICKERS } from "./prices";
 import { lookThrough } from "./lookThrough";
 import { taxReport } from "./tax";
@@ -776,8 +777,76 @@ export function createExchange(clock = Date.now) {
     };
   }
 
+  /**
+   * What the account's cash is really worth once settlement is taken into account, and where the history spent
+   * money that had not arrived. The arithmetic is in settlement.js, which the backend's copy is held to as well.
+   */
+  function settlement() {
+    const asOf = isoAt(clock()).slice(0, 10);
+    const filled = orders.filter((o) => o.status === "FILLED" && o.executedAt);
+
+    // The cash a trade moved comes from its BUY and SELL rows, not from the order: the commission has rows of
+    // its own, and taking both would charge it twice.
+    const cashByOrder = new Map();
+    const currencyByOrder = new Map();
+    for (const t of transactions) {
+      if (t.type !== "BUY" && t.type !== "SELL") continue;
+      if (t.relatedOrderId == null) continue;
+      cashByOrder.set(t.relatedOrderId, round((cashByOrder.get(t.relatedOrderId) ?? 0) + Math.abs(t.amount), 4));
+      if (!currencyByOrder.has(t.relatedOrderId)) currencyByOrder.set(t.relatedOrderId, t.currency ?? "USD");
+    }
+
+    const fills = filled
+      .filter((o) => cashByOrder.has(o.id))
+      .map((o) => {
+        const venue = ticker(o.symbol).assetType === "CRYPTO" ? "CRYPTO" : "US";
+        const tradeDate = o.executedAt.slice(0, 10);
+        return {
+          orderId: o.id, symbol: o.symbol, buy: o.type === "BUY", quantity: o.quantity,
+          amount: cashByOrder.get(o.id), currency: currencyByOrder.get(o.id) ?? "USD",
+          tradeDate, settlementDate: settlementDate(venue, tradeDate),
+        };
+      });
+
+    const movements = transactions
+      .filter((t) => t.type !== "BUY" && t.type !== "SELL")
+      .map((t) => ({
+        date: t.createdAt.slice(0, 10),
+        currency: t.currency ?? "USD",
+        // DEPOSIT and DIVIDEND come in, WITHDRAWAL goes out; fees and conversions are already signed.
+        amount: t.type === "DEPOSIT" || t.type === "DIVIDEND" ? Math.abs(t.amount)
+          : t.type === "WITHDRAWAL" ? -Math.abs(t.amount) : t.amount,
+      }));
+
+    const report = replaySettlement({}, fills, movements, asOf);
+    const inWindow = new Set(violationsInWindow(report.violations, asOf).map((v) => v.sellOrderId));
+    const days = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+
+    const currencies = [...new Set([...Object.keys(report.settled), ...Object.keys(report.unsettled)])]
+      .sort()
+      .map((currency) => ({
+        currency,
+        settled: round(report.settled[currency] ?? 0, 4),
+        unsettled: round(report.unsettled[currency] ?? 0, 4),
+        total: round((report.settled[currency] ?? 0) + (report.unsettled[currency] ?? 0), 4),
+      }))
+      .filter((c) => c.settled !== 0 || c.unsettled !== 0);
+
+    return {
+      asOf,
+      currencies,
+      pending: report.pending.map((p) => ({
+        orderId: p.orderId, symbol: p.symbol, amount: p.amount, currency: p.currency,
+        tradeDate: p.tradeDate, settlementDate: p.settlementDate, daysAway: days(asOf, p.settlementDate),
+      })),
+      violations: [...report.violations].reverse().map((v) => ({ ...v, withinYear: inWindow.has(v.sellOrderId) })),
+      violationsInYear: inWindow.size,
+      restrictedUntil: report.restrictedUntil,
+    };
+  }
+
   return {
-    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions, realReturn, stopCheck, concentration,
+    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions, realReturn, stopCheck, concentration, settlement,
     mirror: behaviour,
     subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
     status: () => ({ stocks: marketStatus(clock()), crypto: { open: true, nextOpen: null, nextClose: null } }),
