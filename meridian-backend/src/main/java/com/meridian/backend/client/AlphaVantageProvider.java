@@ -1,6 +1,6 @@
 package com.meridian.backend.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.meridian.backend.dto.NewsArticleResponse;
 import com.meridian.backend.dto.TickerSearchResult;
 import com.meridian.backend.exception.MarketDataUnavailableException;
@@ -72,6 +72,46 @@ public class AlphaVantageProvider implements MarketDataProvider {
         return parse(quote == null ? null : quote.getPrice(), symbol);
     }
 
+    /** Alpha Vantage's GLOBAL_QUOTE carries the day's high, low, volume and trading day as well as the price. */
+    @Override
+    public StockBar fetchDailyBar(String symbol) {
+        GlobalQuoteResponse response = call(() -> client.fetchQuote(symbol));
+        GlobalQuote quote = response == null ? null : response.getGlobalQuote();
+        if (quote == null) {
+            return null;
+        }
+        LocalDate day = tradingDay(quote.getLatestTradingDay(), symbol);
+        StockBar bar = new StockBar(day, parse(quote.getHigh(), symbol + " high"),
+                parse(quote.getLow(), symbol + " low"), parse(quote.getPrice(), symbol),
+                volume(quote.getVolume(), symbol));
+        return bar.usable() ? bar : null;
+    }
+
+    private LocalDate tradingDay(String raw, String symbol) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException e) {
+            log.warn("Malformed trading day '{}' returned for {}", raw, symbol);
+            return null;
+        }
+    }
+
+    private Long volume(String raw, String symbol) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            long volume = Long.parseLong(raw.trim());
+            return volume > 0 ? volume : null;
+        } catch (NumberFormatException e) {
+            log.warn("Malformed volume '{}' returned for {}", raw, symbol);
+            return null;
+        }
+    }
+
     @Override
     public BigDecimal fetchCryptoPrice(String symbol) {
         CurrencyExchangeRateResponse response = call(() -> client.fetchCryptoQuote(symbol, "USD"));
@@ -102,13 +142,13 @@ public class AlphaVantageProvider implements MarketDataProvider {
         List<NewsArticleResponse> articles = new ArrayList<>();
         if (response == null || response.getFeed() == null) return articles;
         for (JsonNode item : response.getFeed()) {
-            String url = NewsLinks.web(item.path("url").asText(null));
-            String headline = NewsLinks.text(item.path("title").asText(null));
+            String url = NewsLinks.web(item.path("url").asString(null));
+            String headline = NewsLinks.text(item.path("title").asString(null));
             if (url == null || headline == null) continue;
-            articles.add(new NewsArticleResponse(headline, NewsLinks.text(item.path("summary").asText(null)),
-                    NewsLinks.text(item.path("source").asText(null)), url,
-                    NewsLinks.secure(item.path("banner_image").asText(null)),
-                    publishedAt(item.path("time_published").asText(null)), sentimentFor(item, ticker)));
+            articles.add(new NewsArticleResponse(headline, NewsLinks.text(item.path("summary").asString(null)),
+                    NewsLinks.text(item.path("source").asString(null)), url,
+                    NewsLinks.secure(item.path("banner_image").asString(null)),
+                    publishedAt(item.path("time_published").asString(null)), sentimentFor(item, ticker)));
         }
         return articles;
     }
@@ -119,10 +159,10 @@ public class AlphaVantageProvider implements MarketDataProvider {
         List<DividendEvent> dividends = new ArrayList<>();
         if (response == null || response.getData() == null) return dividends;
         for (JsonNode item : response.getData()) {
-            LocalDate exDate = date(item.path("ex_dividend_date").asText(null));
-            BigDecimal amount = parse(item.path("amount").asText(null), symbol + " dividend");
+            LocalDate exDate = date(item.path("ex_dividend_date").asString(null));
+            BigDecimal amount = parse(item.path("amount").asString(null), symbol + " dividend");
             if (exDate == null || amount == null || amount.signum() <= 0) continue;
-            LocalDate payDate = date(item.path("payment_date").asText(null));
+            LocalDate payDate = date(item.path("payment_date").asString(null));
             dividends.add(new DividendEvent(exDate, payDate == null ? exDate : payDate, amount));
         }
         return dividends;
@@ -151,8 +191,8 @@ public class AlphaVantageProvider implements MarketDataProvider {
     // The rating of this ticker in the article ("Somewhat-Bullish" counts as bullish).
     private static String sentimentFor(JsonNode item, String ticker) {
         for (JsonNode rating : item.path("ticker_sentiment")) {
-            if (!ticker.equalsIgnoreCase(rating.path("ticker").asText(""))) continue;
-            String label = rating.path("ticker_sentiment_label").asText("");
+            if (!ticker.equalsIgnoreCase(rating.path("ticker").asString(""))) continue;
+            String label = rating.path("ticker_sentiment_label").asString("");
             if (label.contains("Bullish")) return "Bullish";
             if (label.contains("Bearish")) return "Bearish";
             if (label.contains("Neutral")) return "Neutral";

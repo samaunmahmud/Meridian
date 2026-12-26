@@ -69,12 +69,16 @@ describe("trading", () => {
     }
   });
 
-  it("fills a market order straight away while open, for the price and commission", () => {
+  it("fills a market order straight away while open, above the screen price by what execution costs", () => {
     const { x } = exchangeAt(OPEN);
     const before = x.portfolio().cashBalance;
     const filled = x.place(order("KO", "BUY", 3));
-    expect(filled).toMatchObject({ status: "FILLED", price: priceAt("KO", OPEN), feeAmount: 1 });
-    expect(x.portfolio().cashBalance).toBeCloseTo(before - 3 * filled.price - 1, 2);
+    expect(filled).toMatchObject({ status: "FILLED", referencePrice: priceAt("KO", OPEN), feeAmount: 1 });
+    // A buy crosses the spread and moves the market by its own size, so it never fills at the screen price.
+    expect(filled.price).toBeGreaterThan(filled.referencePrice);
+    expect(filled.price).toBeCloseTo(filled.referencePrice + filled.spreadCost + filled.impactCost, 4);
+    // The fill price carries four decimals; the cash balance is kept in cents.
+    expect(x.portfolio().cashBalance).toBeCloseTo(before - 3 * filled.price - 1, 1);
     balances(x);
   });
 
@@ -189,7 +193,9 @@ describe.skipIf(!existsSync(DTO))("the demo's answers match the server's", () =>
 
   it.each([
     ["/portfolio", "PortfolioResponse"], ["/portfolio", "HoldingResponse", (r) => r.holdings[0]], ["/portfolio/history", "PortfolioSnapshotResponse", (r) => r[0]],
-    ["/orders", "OrderResponse", (r) => r[0]], ["/portfolio/transactions", "TransactionResponse", (r) => r[0]], ["/wallets", "WalletResponse", (r) => r[0]],
+    ["/orders", "OrderResponse", (r) => r[0]], ["/portfolio/transactions", "TransactionResponse", (r) => r[0]], ["/portfolio/books", "BooksCheckResponse"],
+    ["/portfolio/tax", "TaxReportResponse"], ["/portfolio/tax", "TaxReportResponse.Sale", (r) => r.sales[0]], ["/portfolio/tax", "TaxReportResponse.Match", (r) => r.sales[0].matches[0]], ["/portfolio/tax", "TaxReportResponse.BuyBack", (r) => r.buyBacks[0]],
+    ["/wallets", "WalletResponse", (r) => r[0]],
     ["/fx-rates", "FxRateResponse", (r) => r[0]], ["/alerts", "AlertResponse", (r) => r[0]], ["/watchlist", "WatchlistItemResponse", (r) => r[0]],
     ["/market/changes", "MoverResponse", (r) => r[0]], ["/market/movers", "MoversResponse"], ["/tickers", "TickerResponse", (r) => r[0]],
     ["/prices/NVDA?range=1M", "PricePointResponse", (r) => r[0]], ["/dividends/KO", "DividendInfoResponse"], ["/auth/me", "AuthResponse"],
@@ -201,6 +207,13 @@ describe.skipIf(!existsSync(DTO))("the demo's answers match the server's", () =>
     ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse.Tail", (r) => r.tail],
     ["/portfolio/risk?range=ALL&symbol=SPY", "RiskResponse.Estimate", (r) => r.tail.observed],
     ["/portfolio/rebalance", "RebalanceResponse"], ["/portfolio/rebalance", "RebalanceResponse.Row", (r) => r.rows[0]], ["/portfolio/rebalance", "RebalanceResponse.Cash", (r) => r.cash],
+    ["/portfolio/mirror", "MirrorResponse"], ["/portfolio/mirror", "MirrorResponse.Disposition", (r) => r.disposition],
+    ["/portfolio/mirror", "MirrorResponse.HoldTimes", (r) => r.holdTimes],
+    ["/portfolio/mirror", "MirrorResponse.WhatHappenedNext", (r) => r.whatHappenedNext],
+    ["/portfolio/mirror", "MirrorResponse.Activity", (r) => r.activity],
+    ["/portfolio/real-return?symbol=SPY", "RealReturnResponse"],
+    ["/portfolio/real-return?symbol=SPY", "RealReturnResponse.Matched", (r) => r.matched],
+    ["/portfolio/stops", "StopCheckResponse"], ["/portfolio/stops", "StopCheckResponse.Stop", (r) => r.stops[0]],
   ])("%s as %s", (path, record, pick = (r) => r) => {
     vi.useFakeTimers({ now: OPEN });
     reset();

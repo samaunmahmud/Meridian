@@ -13,13 +13,14 @@ import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.RecurringFrequency;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
+import com.meridian.backend.service.PendingOrderFiller;
 import com.meridian.backend.service.RecurringOrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.TestPropertySource;
@@ -56,9 +57,10 @@ class MarketHoursOrderTest extends IntegrationTestBase {
         }
     }
 
-    @MockBean MailService mail;
+    @MockitoBean MailService mail;
     @Autowired MutableClock clock;
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
+    @Autowired PendingOrderFiller pendingOrderFiller;
     @Autowired RecurringOrderService recurringOrderService;
 
     @BeforeEach
@@ -83,7 +85,7 @@ class MarketHoursOrderTest extends IntegrationTestBase {
         User user = newUser("10000.00");
         Ticker ticker = newTicker("100.00");
 
-        OrderResponse order = portfolioService.placeOrder(marketOrder(ticker, OrderType.BUY, "2"), user);
+        OrderResponse order = orderService.placeOrder(marketOrder(ticker, OrderType.BUY, "2"), user);
 
         assertThat(order.status()).isEqualTo(OrderStatus.PENDING);
         assertThat(order.kind()).isEqualTo(OrderKind.MARKET);
@@ -98,10 +100,10 @@ class MarketHoursOrderTest extends IntegrationTestBase {
     void theQueuedOrderFillsAtTheFirstPriceAfterTheOpenAndReleasesWhatItDidNotNeed() {
         User user = newUser("10000.00");
         Ticker ticker = newTicker("100.00");
-        OrderResponse order = portfolioService.placeOrder(marketOrder(ticker, OrderType.BUY, "2"), user);
+        OrderResponse order = orderService.placeOrder(marketOrder(ticker, OrderType.BUY, "2"), user);
 
         openTheMarket();
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("103.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("103.00"));
 
         Order filled = stored(order);
         assertThat(filled.getStatus()).isEqualTo(OrderStatus.FILLED);
@@ -117,9 +119,9 @@ class MarketHoursOrderTest extends IntegrationTestBase {
     void nothingFillsWhileTheMarketIsStillClosed() {
         User user = newUser("10000.00");
         Ticker ticker = newTicker("100.00");
-        OrderResponse order = portfolioService.placeOrder(marketOrder(ticker, OrderType.BUY, "1"), user);
+        OrderResponse order = orderService.placeOrder(marketOrder(ticker, OrderType.BUY, "1"), user);
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("100.00")); // a poll on Saturday repeats Friday's close
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("100.00")); // a poll on Saturday repeats Friday's close
 
         assertThat(stored(order).getStatus()).isEqualTo(OrderStatus.PENDING);
     }
@@ -128,14 +130,14 @@ class MarketHoursOrderTest extends IntegrationTestBase {
     void aLimitOrderDoesNotFillOnAClosedMarketEvenIfTheLastCloseWouldSatisfyIt() {
         User user = newUser("10000.00");
         Ticker ticker = newTicker("100.00");
-        OrderResponse order = portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY,
+        OrderResponse order = orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY,
                 OrderKind.LIMIT, new BigDecimal("1"), new BigDecimal("105.00"), null), user);
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("100.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("100.00"));
         assertThat(stored(order).getStatus()).isEqualTo(OrderStatus.PENDING);
 
         openTheMarket();
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("100.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("100.00"));
         assertThat(stored(order).getStatus()).isEqualTo(OrderStatus.FILLED);
     }
 
@@ -143,9 +145,9 @@ class MarketHoursOrderTest extends IntegrationTestBase {
     void cancellingAQueuedOrderFreesItsMoney() {
         User user = newUser("10000.00");
         Ticker ticker = newTicker("100.00");
-        OrderResponse order = portfolioService.placeOrder(marketOrder(ticker, OrderType.BUY, "2"), user);
+        OrderResponse order = orderService.placeOrder(marketOrder(ticker, OrderType.BUY, "2"), user);
 
-        portfolioService.cancelOrder(order.id(), user);
+        orderService.cancelOrder(order.id(), user);
 
         assertThat(stored(order).getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(portfolioOf(user).getReservedCash()).isEqualByComparingTo("0.00");
@@ -156,17 +158,17 @@ class MarketHoursOrderTest extends IntegrationTestBase {
         User user = newUser("10000.00");
         Ticker ticker = newTicker("100.00");
         openTheMarket();
-        portfolioService.placeOrder(marketOrder(ticker, OrderType.BUY, "4"), user); // owns 4 shares
+        orderService.placeOrder(marketOrder(ticker, OrderType.BUY, "4"), user); // owns 4 shares
         clock.set(SATURDAY);
 
-        OrderResponse sell = portfolioService.placeOrder(marketOrder(ticker, OrderType.SELL, "3"), user);
+        OrderResponse sell = orderService.placeOrder(marketOrder(ticker, OrderType.SELL, "3"), user);
 
         assertThat(sell.status()).isEqualTo(OrderStatus.PENDING);
         Holding held = holdingRepository.findByPortfolioId(portfolioOf(user).getId()).get(0);
         assertThat(held.getReservedQuantity()).isEqualByComparingTo("3");
 
         clock.set(MONDAY_10AM);
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("110.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("110.00"));
 
         assertThat(stored(sell).getStatus()).isEqualTo(OrderStatus.FILLED);
         assertThat(holdingRepository.findByPortfolioId(portfolioOf(user).getId()).get(0).getQuantity()).isEqualByComparingTo("1");
@@ -177,10 +179,10 @@ class MarketHoursOrderTest extends IntegrationTestBase {
         User user = newUser("1000.00");
         Ticker ticker = newTicker("100.00");
         // 9 shares: holds 9 x $110 + fee = $992.48 of the $1 000
-        OrderResponse order = portfolioService.placeOrder(marketOrder(ticker, OrderType.BUY, "9"), user);
+        OrderResponse order = orderService.placeOrder(marketOrder(ticker, OrderType.BUY, "9"), user);
 
         openTheMarket();
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("130.00")); // opens 30% higher
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("130.00")); // opens 30% higher
 
         Order rejected = stored(order);
         assertThat(rejected.getStatus()).isEqualTo(OrderStatus.REJECTED);
@@ -195,7 +197,7 @@ class MarketHoursOrderTest extends IntegrationTestBase {
         Ticker crypto = tickerRepository.save(new Ticker("BTCX" + System.nanoTime() % 100000, "Test coin", "CRYPTO", AssetType.CRYPTO));
         setPrice(crypto, "50.00");
 
-        OrderResponse order = portfolioService.placeOrder(marketOrder(crypto, OrderType.BUY, "1"), user);
+        OrderResponse order = orderService.placeOrder(marketOrder(crypto, OrderType.BUY, "1"), user);
 
         assertThat(order.status()).isEqualTo(OrderStatus.FILLED);
     }
@@ -228,10 +230,10 @@ class MarketHoursOrderTest extends IntegrationTestBase {
     void aQueuedOrderThatFillsWhileYouAreAwayIsEmailedToAConfirmedAddress() {
         User user = userWithConfirmedEmail("10000.00");
         Ticker ticker = newTicker("100.00");
-        portfolioService.placeOrder(marketOrder(ticker, OrderType.BUY, "2"), user);
+        orderService.placeOrder(marketOrder(ticker, OrderType.BUY, "2"), user);
 
         openTheMarket();
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("103.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("103.00"));
 
         verify(mail).send(eq(user.getEmail()), eq("Order filled: buy 2 " + ticker.getSymbol() + " @ $103.00"),
                 contains("queued market order"));
@@ -241,10 +243,10 @@ class MarketHoursOrderTest extends IntegrationTestBase {
     void anUnconfirmedAddressIsNotEmailedAboutTradingActivity() {
         User user = newUser("10000.00");
         Ticker ticker = newTicker("100.00");
-        portfolioService.placeOrder(marketOrder(ticker, OrderType.BUY, "2"), user);
+        orderService.placeOrder(marketOrder(ticker, OrderType.BUY, "2"), user);
 
         openTheMarket();
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("103.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("103.00"));
 
         verify(mail, never()).send(anyString(), anyString(), anyString());
     }
@@ -253,10 +255,10 @@ class MarketHoursOrderTest extends IntegrationTestBase {
     void aRejectedQueuedOrderIsEmailedWithTheReason() {
         User user = userWithConfirmedEmail("1000.00");
         Ticker ticker = newTicker("100.00");
-        portfolioService.placeOrder(marketOrder(ticker, OrderType.BUY, "9"), user);
+        orderService.placeOrder(marketOrder(ticker, OrderType.BUY, "9"), user);
 
         openTheMarket();
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("130.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("130.00"));
 
         verify(mail).send(eq(user.getEmail()), eq("Order rejected: buy 9 " + ticker.getSymbol()), contains("Insufficient funds"));
     }

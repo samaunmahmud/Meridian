@@ -7,7 +7,7 @@ import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.Portfolio;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -24,14 +24,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class ConcurrencyTest extends IntegrationTestBase {
 
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
 
     @Test
     void concurrentMarketBuysNeverSpendMoreThanTheBalance() throws Exception {
         User user = newUser("1000.00");
         Ticker ticker = newTicker("100.00"); // 1 share = $100 + $1.00 minimum fee = $101
 
-        int succeeded = runConcurrently(20, () -> portfolioService.placeOrder(
+        int succeeded = runConcurrently(20, () -> orderService.placeOrder(
                 new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.MARKET, BigDecimal.ONE, null, null), user));
 
         // 1000 / 101 = 9.9, so exactly 9 buys can be afforded — no more, no fewer.
@@ -49,7 +49,7 @@ class ConcurrencyTest extends IntegrationTestBase {
         Portfolio portfolio = portfolioOf(user);
         holdingRepository.save(new Holding(portfolio, ticker, new BigDecimal("5"), new BigDecimal("90.00")));
 
-        int succeeded = runConcurrently(20, () -> portfolioService.placeOrder(
+        int succeeded = runConcurrently(20, () -> orderService.placeOrder(
                 new OrderRequest(ticker.getSymbol(), OrderType.SELL, OrderKind.MARKET, BigDecimal.ONE, null, null), user));
 
         // Only 5 shares exist to sell; each sale nets $100 - $1.00 fee = $99.

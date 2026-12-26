@@ -19,6 +19,25 @@ const LISTED = [
   ["ETH", "Ethereum", "CRYPTO", "CRYPTO", 2350, 0.12, 0.32, 0.25],
 ];
 export const TICKERS = LISTED.map(([symbol, name, exchange, assetType]) => ({ symbol, name, exchange, assetType }));
+
+// Which of the above are baskets rather than companies.
+export const FUNDS = new Set(["SPY"]);
+
+// What is inside each fund, as a share of it. Made up like every other number in this demo, and
+// deliberately partial: a real provider publishes the top holdings and not the long tail, and the
+// gap that leaves is the thing the look-through has to be honest about. These weights come to 0.26,
+// so roughly three quarters of the fund is money the demo cannot see into -- which is why the
+// effective-holdings figure it shows is a range rather than a number.
+export const CONSTITUENTS = {
+  SPY: [
+    { symbol: "NVDA", weight: 0.075 },
+    { symbol: "AAPL", weight: 0.068 },
+    { symbol: "MSFT", weight: 0.062 },
+    { symbol: "AMZN", weight: 0.04 },
+    { symbol: "JPM", weight: 0.015 },
+  ],
+};
+export const PUBLISHED_ON = "2026-11-28";
 const bySymbol = new Map(LISTED.map(([symbol, , , type, base, growth, swing, market], i) => [symbol, { type, base, growth, swing, market, seed: i + 1 }]));
 
 /** -1 to 1, always the same for the same two whole numbers. */

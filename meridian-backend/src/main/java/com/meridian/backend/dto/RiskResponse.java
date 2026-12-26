@@ -26,8 +26,32 @@ public record RiskResponse(
         Drawdown drawdown,
         Benchmark benchmark,
         Tail tail,
-        List<Check> checks
+        List<Check> checks,
+        Spread spread
 ) {
+    /**
+     * Whether the holdings are as spread out as their number makes them look, from how they
+     * actually move rather than from counting them. Null when fewer than two have enough history.
+     *
+     * @param ratio              weighted average volatility over the portfolio's; 1 is no benefit
+     * @param independentBets    the ratio squared: equal-sized uncorrelated holdings giving the same benefit
+     * @param holdingsCounted    how many holdings had enough price history
+     * @param portfolioVolatility annualised, as a percentage, from the weights and covariances
+     * @param averageVolatility  the weighted average of the holdings', annualised
+     * @param averageCorrelation the weight-weighted mean correlation between different holdings
+     * @param closestPair        the two that move together most
+     * @param skipped            holdings left out for want of history
+     */
+    public record Spread(BigDecimal ratio, BigDecimal independentBets, int holdingsCounted,
+                         BigDecimal portfolioVolatility, BigDecimal averageVolatility,
+                         BigDecimal averageCorrelation, Pair closestPair, List<String> skipped,
+                         String summary) {
+    }
+
+    /** Two holdings and the correlation between them. */
+    public record Pair(String a, String b, BigDecimal correlation) {
+    }
+
     /** Percentages are zero or negative; the times are null when the value never fell. */
     public record Drawdown(BigDecimal max, Instant peakAt, Instant troughAt, Instant recoveredAt, BigDecimal current,
                            List<Point> points) {

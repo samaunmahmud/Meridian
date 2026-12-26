@@ -6,7 +6,7 @@ import com.meridian.backend.scheduler.PricePollingScheduler;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class SchedulingWiringTest {
 
-    @MockBean MarketDataProvider provider;
+    @MockitoBean MarketDataProvider provider;
     @Autowired FxRatePollingScheduler fxScheduler;
     @Autowired PricePollingScheduler priceScheduler;
     @Autowired ThreadPoolTaskScheduler taskScheduler;

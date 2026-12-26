@@ -224,7 +224,7 @@ export default function RiskPanel({ refreshKey, symbol, onSelect }) {
   if (failed && !data) return null;
 
   const waiting = data && data.dailyReturns < data.daysNeeded;
-  const { drawdown, benchmark, checks, tail } = data ?? {};
+  const { drawdown, benchmark, checks, tail, spread } = data ?? {};
   const beta = betaStory(benchmark);
 
   return (
@@ -277,6 +277,8 @@ export default function RiskPanel({ refreshKey, symbol, onSelect }) {
 
           {beta && <p className="text-sm text-muted mt-4">{beta}</p>}
 
+          {spread && <SpreadPanel spread={spread} />}
+
           {checks.length > 0 && (
             <>
               <h3 className="text-sm font-semibold mt-5">How your money is spread now</h3>
@@ -294,5 +296,49 @@ export default function RiskPanel({ refreshKey, symbol, onSelect }) {
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * Whether the holdings are as spread out as their number makes them look.
+ *
+ * The check above counts holdings by weight, which cannot tell five bets from one bet in five
+ * sets of clothes. This reads the prices: how each holding actually moved, and how much of that
+ * movement they share.
+ */
+function SpreadPanel({ spread }) {
+  const bets = Number(spread.independentBets);
+  const counted = spread.holdingsCounted;
+  const thin = bets < counted * 0.8;
+
+  return (
+    <section className="mt-5" aria-labelledby="spread-really">
+      <h3 id="spread-really" className="text-sm font-semibold">
+        How spread out they really are
+      </h3>
+
+      <div className="flex flex-wrap gap-x-8 gap-y-3 mt-2">
+        <Figure label="Holdings" value={counted} />
+        <Figure
+          label="Independent bets"
+          value={bets}
+          tone={thin ? "text-loss" : undefined}
+          title="How many uncorrelated holdings of equal size would give the same benefit"
+        />
+        <Figure label="Their own swing" value={`${Number(spread.averageVolatility)}%`} title="Weighted average volatility a year" />
+        <Figure label="Together" value={`${Number(spread.portfolioVolatility)}%`} title="The portfolio's volatility a year, from the weights and correlations" />
+      </div>
+
+      <p className="text-sm text-muted mt-2">{spread.summary}</p>
+    </section>
+  );
+}
+
+function Figure({ label, value, tone, title }) {
+  return (
+    <div title={title}>
+      <div className="text-xs text-dim">{label}</div>
+      <div className={`text-lg font-display font-semibold tabular-nums ${tone ?? ""}`}>{value}</div>
+    </div>
   );
 }

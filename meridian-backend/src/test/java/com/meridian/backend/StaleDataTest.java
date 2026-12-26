@@ -16,6 +16,8 @@ import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
 import com.meridian.backend.repository.RecurringOrderRepository;
 import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
+import com.meridian.backend.service.PendingOrderFiller;
 import com.meridian.backend.service.RecurringOrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +43,8 @@ import static org.assertj.core.api.Assertions.within;
 class StaleDataTest extends IntegrationTestBase {
 
     @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
+    @Autowired PendingOrderFiller pendingOrderFiller;
     @Autowired RecurringOrderService recurringOrderService;
     @Autowired RecurringOrderRepository recurringOrderRepository;
 
@@ -74,7 +78,7 @@ class StaleDataTest extends IntegrationTestBase {
         Ticker ticker = newTicker("100.00");
         agePrice(ticker, Duration.ofMinutes(5));
 
-        OrderResponse order = portfolioService.placeOrder(marketBuy(ticker, "1"), user);
+        OrderResponse order = orderService.placeOrder(marketBuy(ticker, "1"), user);
 
         assertThat(order.status()).isEqualTo(OrderStatus.FILLED);
         assertThat(order.price()).isEqualByComparingTo("100.00");
@@ -86,7 +90,7 @@ class StaleDataTest extends IntegrationTestBase {
         Ticker ticker = newTicker("100.00");
         agePrice(ticker, Duration.ofHours(2));
 
-        assertThatThrownBy(() -> portfolioService.placeOrder(marketBuy(ticker, "1"), user))
+        assertThatThrownBy(() -> orderService.placeOrder(marketBuy(ticker, "1"), user))
                 .isInstanceOf(StalePriceException.class)
                 .hasMessageContaining(ticker.getSymbol())
                 .hasMessageContaining("2 hours old")
@@ -102,19 +106,19 @@ class StaleDataTest extends IntegrationTestBase {
         User user = newUser("10000.00");
         Ticker ticker = newTicker("100.00");
         agePrice(ticker, Duration.ofHours(2));
-        assertThatThrownBy(() -> portfolioService.placeOrder(marketBuy(ticker, "1"), user))
+        assertThatThrownBy(() -> orderService.placeOrder(marketBuy(ticker, "1"), user))
                 .isInstanceOf(StalePriceException.class);
 
         setPrice(ticker, "101.00"); // the feed is back
 
-        assertThat(portfolioService.placeOrder(marketBuy(ticker, "1"), user).price()).isEqualByComparingTo("101.00");
+        assertThat(orderService.placeOrder(marketBuy(ticker, "1"), user).price()).isEqualByComparingTo("101.00");
     }
 
     @Test
     void theLastKnownPriceIsStillUsedToShowWhatHoldingsAreWorth() {
         User user = newUser("10000.00");
         Ticker ticker = newTicker("100.00");
-        portfolioService.placeOrder(marketBuy(ticker, "2"), user);
+        orderService.placeOrder(marketBuy(ticker, "2"), user);
         agePrice(ticker, Duration.ofHours(6));
 
         var valuation = portfolioService.getPortfolioValuation(user);
@@ -180,19 +184,19 @@ class StaleDataTest extends IntegrationTestBase {
         User user = newUser("0.00");
         walletService.deposit(SupportedCurrency.EUR, new BigDecimal("1000.00"), user);
         Ticker ticker = newTicker("110.00");
-        OrderResponse order = portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.LIMIT,
+        OrderResponse order = orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.LIMIT,
                 new BigDecimal("1"), new BigDecimal("100.00"), null, SupportedCurrency.EUR), user);
         assertThat(order.status()).isEqualTo(OrderStatus.PENDING);
 
         ageFxRate(SupportedCurrency.EUR, Duration.ofHours(6));
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("99.00")); // the price now satisfies the limit
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("99.00")); // the price now satisfies the limit
 
         assertThat(orderRepository.findById(order.id()).orElseThrow().getStatus())
                 .as("a temporary feed problem must not permanently reject the order")
                 .isEqualTo(OrderStatus.PENDING);
 
         setFxRate(SupportedCurrency.EUR, "1.1000"); // the rate feed is back
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("99.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("99.00"));
 
         assertThat(orderRepository.findById(order.id()).orElseThrow().getStatus()).isEqualTo(OrderStatus.FILLED);
     }

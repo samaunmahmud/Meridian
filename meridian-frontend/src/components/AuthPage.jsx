@@ -1,7 +1,5 @@
-import { newYorkTime, SKIES, skyAt } from "../lib/marketDay";
 import { useEffect, useId, useState } from "react";
-import { forgotPassword, login, register, resetPassword, startDemo } from "../lib/api";
-import DemoButton from "./DemoButton";
+import { forgotPassword, login, register, resetPassword } from "../lib/api";
 import Icon from "./Icon";
 import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
@@ -12,7 +10,8 @@ const FEATURES = [
   { icon: "trend", text: "Market, limit & stop-loss orders" },
 ];
 
-// Decorative globe: concentric meridians and parallels, white on the sky.
+// Decorative globe: concentric meridians and parallels, stroke-only so it
+// picks up the theme colours.
 function Globe() {
   const rx = [272, 208, 136, 64];
   return (
@@ -30,12 +29,12 @@ function Globe() {
       strokeWidth="1.5"
       aria-hidden="true"
     >
-      <circle cx="320" cy="320" r="319" stroke="#ffffff" opacity="0.5" />
+      <circle cx="320" cy="320" r="319" stroke="var(--c-line)" />
       {rx.map((r, i) => (
-        <ellipse key={r} cx="320" cy="320" rx={r} ry="319" stroke="#ffffff" opacity={0.55 - i * 0.07} />
+        <ellipse key={r} cx="320" cy="320" rx={r} ry="319" stroke="var(--c-accent)" opacity={0.55 - i * 0.07} />
       ))}
-      <path d="M1 320h638" stroke="#ffffff" opacity="0.5" />
-      <path d="M43 160h554M43 480h554" stroke="#ffffff" opacity="0.28" />
+      <path d="M1 320h638" stroke="var(--c-accent)" opacity="0.5" />
+      <path d="M43 160h554M43 480h554" stroke="var(--c-accent)" opacity="0.28" />
     </svg>
   );
 }
@@ -91,11 +90,6 @@ export default function AuthPage({ onAuthenticated, resetToken = null, onResetDo
     setMode(next);
     setError(null);
     setInfo(null);
-  }
-
-  function openDemo() {
-    setError(null);
-    startDemo().then(onAuthenticated).catch(() => setError("Couldn't open the demo. Check your connection and try again."));
   }
 
   async function handleSubmit(e) {
@@ -154,30 +148,29 @@ export default function AuthPage({ onAuthenticated, resetToken = null, onResetDo
     },
     reset: { title: "Choose a new password", subtitle: "Use at least 8 characters. You'll be signed out on any other device.", button: "Change password" },
   }[mode];
-  const sky = skyAt(newYorkTime(new Date()).minutes); // the same sky as Home's
 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-ink text-bone">
       {/* Left: brand panel */}
-      <aside aria-label="About Meridian" className="hidden lg:flex flex-col p-14 relative overflow-hidden text-white" style={{ backgroundImage: `linear-gradient(${SKIES[sky].join(", ")})` }}>
+      <aside aria-label="About Meridian" className="hidden lg:flex flex-col p-14 relative overflow-hidden bg-panel">
         <Globe />
         <div className="relative z-10">
-          <Logo size={30} className="text-white" />
+          <Logo size={30} />
         </div>
 
         <div className="relative z-10 mt-auto mb-10 max-w-[520px]">
           <p className="font-display text-[56px] xl:text-[64px] leading-[1.02]" style={{ letterSpacing: "-0.03em" }}>
-            Practise investing
+            Invest in
             <br />
-            on New York time.
+            <span className="text-accent">every currency.</span>
           </p>
-          <p className="text-white text-base leading-relaxed mt-5 max-w-[440px]">
-            Stocks, crypto and multi-currency wallets in one calm place. Practise with $10,000 in virtual cash.
+          <p className="text-muted text-base leading-relaxed mt-5 max-w-[440px]">
+            Stocks, crypto and multi-currency wallets in one calm place. Practice with $10,000 in virtual cash.
           </p>
           <ul className="mt-8 space-y-3">
             {FEATURES.map((f) => (
-              <li key={f.text} className="flex items-center gap-3 text-sm text-white">
-                <span className="w-8 h-8 rounded-full bg-white/15 text-white flex items-center justify-center">
+              <li key={f.text} className="flex items-center gap-3 text-sm text-muted">
+                <span className="w-8 h-8 rounded-full bg-accent-dim text-accent flex items-center justify-center">
                   <Icon name={f.icon} size={15} strokeWidth={2} />
                 </span>
                 {f.text}
@@ -317,7 +310,6 @@ export default function AuthPage({ onAuthenticated, resetToken = null, onResetDo
             >
               {submitting ? "Please wait…" : COPY.button}
             </button>
-            {isTab && <DemoButton onClick={openDemo} />}
           </form>
           </div>
 

@@ -1,6 +1,6 @@
 package com.meridian.backend.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.meridian.backend.dto.AlertRequest;
 import com.meridian.backend.dto.AlertResponse;
 import com.meridian.backend.dto.AlertTriggeredMessage;

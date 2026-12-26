@@ -16,7 +16,7 @@ import com.meridian.backend.repository.PriceHistoryRepository;
 import com.meridian.backend.repository.TickerRepository;
 import com.meridian.backend.repository.UserRepository;
 import com.meridian.backend.service.IdempotencyService;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MySqlConcurrencyTest {
 
     private ConfigurableApplicationContext app;
-    private PortfolioService portfolioService;
+    private OrderService orderService;
     private UserRepository users;
     private PortfolioRepository portfolios;
     private TickerRepository tickers;
@@ -69,7 +69,7 @@ class MySqlConcurrencyTest {
     void startTheApp() {
         MySqlTestDatabase.wipe();
         app = MySqlTestDatabase.boot();
-        portfolioService = app.getBean(PortfolioService.class);
+        orderService = app.getBean(OrderService.class);
         users = app.getBean(UserRepository.class);
         portfolios = app.getBean(PortfolioRepository.class);
         tickers = app.getBean(TickerRepository.class);
@@ -128,7 +128,7 @@ class MySqlConcurrencyTest {
             User user = newUser();
             Ticker ticker = newTicker();
             List<Runnable> buys = new ArrayList<>();
-            for (int i = 0; i < 8; i++) buys.add(() -> portfolioService.placeOrder(market(ticker, OrderType.BUY, "1"), user));
+            for (int i = 0; i < 8; i++) buys.add(() -> orderService.placeOrder(market(ticker, OrderType.BUY, "1"), user));
 
             int failed = runTogether(buys);
 
@@ -145,11 +145,11 @@ class MySqlConcurrencyTest {
         for (int round = 0; round < 5; round++) {
             User user = newUser();
             Ticker ticker = newTicker();
-            portfolioService.placeOrder(market(ticker, OrderType.BUY, "10"), user); // start with 10 shares
+            orderService.placeOrder(market(ticker, OrderType.BUY, "10"), user); // start with 10 shares
 
             List<Runnable> mixed = new ArrayList<>();
-            for (int i = 0; i < 9; i++) mixed.add(() -> portfolioService.placeOrder(market(ticker, OrderType.BUY, "1"), user));
-            for (int i = 0; i < 5; i++) mixed.add(() -> portfolioService.placeOrder(market(ticker, OrderType.SELL, "1"), user));
+            for (int i = 0; i < 9; i++) mixed.add(() -> orderService.placeOrder(market(ticker, OrderType.BUY, "1"), user));
+            for (int i = 0; i < 5; i++) mixed.add(() -> orderService.placeOrder(market(ticker, OrderType.SELL, "1"), user));
 
             int failed = runTogether(mixed);
 
@@ -171,7 +171,7 @@ class MySqlConcurrencyTest {
             List<Runnable> copies = new ArrayList<>();
             for (int i = 0; i < 8; i++) {
                 copies.add(() -> idempotency.once(user, key, "place order", request, OrderResponse.class,
-                        () -> portfolioService.placeOrder(request, user)));
+                        () -> orderService.placeOrder(request, user)));
             }
 
             int failed = runTogether(copies);

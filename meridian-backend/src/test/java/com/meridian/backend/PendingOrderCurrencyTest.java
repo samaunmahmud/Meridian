@@ -12,7 +12,8 @@ import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.SupportedCurrency;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
+import com.meridian.backend.service.PendingOrderFiller;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +30,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class PendingOrderCurrencyTest extends IntegrationTestBase {
 
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
+    @Autowired PendingOrderFiller pendingOrderFiller;
 
     @BeforeEach
     void eurIsWorthOnePointOneDollars() {
@@ -56,7 +58,7 @@ class PendingOrderCurrencyTest extends IntegrationTestBase {
         User user = userWithEur("1000.00");
         Ticker ticker = newTicker("110.00");
 
-        OrderResponse order = portfolioService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user);
+        OrderResponse order = orderService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user);
 
         // $200 + $1.00 commission = $201; 201 / 1.0945 = 183.6455... rounded UP to 183.6456 EUR
         assertThat(order.status()).isEqualTo(OrderStatus.PENDING);
@@ -72,9 +74,9 @@ class PendingOrderCurrencyTest extends IntegrationTestBase {
     void whenItFillsItPaysFromTheWalletAtTheFillPriceAndReleasesTheReservation() {
         User user = userWithEur("1000.00");
         Ticker ticker = newTicker("110.00");
-        OrderResponse order = portfolioService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user);
+        OrderResponse order = orderService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user);
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("95.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("95.00"));
 
         // filled at $95: $190 + $1.00 = $191; 191 / 1.0945 = 174.5089... rounded UP to 174.5090 EUR
         Order filled = orderRepository.findById(order.id()).orElseThrow();
@@ -93,9 +95,9 @@ class PendingOrderCurrencyTest extends IntegrationTestBase {
     void cancellingReleasesTheReservedWalletMoney() {
         User user = userWithEur("1000.00");
         Ticker ticker = newTicker("110.00");
-        OrderResponse order = portfolioService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user);
+        OrderResponse order = orderService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user);
 
-        portfolioService.cancelOrder(order.id(), user);
+        orderService.cancelOrder(order.id(), user);
 
         WalletResponse eur = wallet(user, SupportedCurrency.EUR);
         assertThat(eur.balance()).isEqualByComparingTo("1000.00");
@@ -106,9 +108,9 @@ class PendingOrderCurrencyTest extends IntegrationTestBase {
     void moneyAlreadyReservedByOneOrderCannotBePromisedToAnother() {
         User user = userWithEur("200.00"); // enough for one order (183.6456), not two
         Ticker ticker = newTicker("110.00");
-        portfolioService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user);
+        orderService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user);
 
-        assertThatThrownBy(() -> portfolioService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user))
+        assertThatThrownBy(() -> orderService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user))
                 .isInstanceOf(InsufficientFundsException.class)
                 .hasMessageContaining("EUR");
 
@@ -120,7 +122,7 @@ class PendingOrderCurrencyTest extends IntegrationTestBase {
     void reservedWalletMoneyCannotBeWithdrawnOrConverted() {
         User user = userWithEur("200.00");
         Ticker ticker = newTicker("110.00");
-        portfolioService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user); // 183.6456 reserved, 16.3544 free
+        orderService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user); // 183.6456 reserved, 16.3544 free
 
         assertThatThrownBy(() -> walletService.withdraw(SupportedCurrency.EUR, new BigDecimal("50.00"), user))
                 .isInstanceOf(InsufficientFundsException.class);
@@ -136,7 +138,7 @@ class PendingOrderCurrencyTest extends IntegrationTestBase {
     void reservedUsdCashCannotBeWithdrawnThroughTheWalletEither() {
         User user = newUser("1000.00");
         Ticker ticker = newTicker("110.00");
-        portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.LIMIT,
+        orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY, OrderKind.LIMIT,
                 new BigDecimal("2"), new BigDecimal("100.00"), null), user); // reserves $201
 
         assertThatThrownBy(() -> walletService.withdraw(SupportedCurrency.USD, new BigDecimal("900.00"), user))
@@ -150,10 +152,10 @@ class PendingOrderCurrencyTest extends IntegrationTestBase {
     void ifTheExchangeRateMovesAgainstTheUserAndTheWalletCannotCoverItTheOrderIsRejected() {
         User user = userWithEur("183.6456"); // exactly what the order reserves at today's rate
         Ticker ticker = newTicker("110.00");
-        OrderResponse order = portfolioService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user);
+        OrderResponse order = orderService.placeOrder(limitBuyInEur(ticker, "2", "100.00"), user);
 
         setFxRate(SupportedCurrency.EUR, "1.0000"); // EUR weakens: $191 now costs 191 / 0.995 = 191.9598 EUR
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("95.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("95.00"));
 
         Order rejected = orderRepository.findById(order.id()).orElseThrow();
         assertThat(rejected.getStatus()).isEqualTo(OrderStatus.REJECTED);
@@ -169,11 +171,11 @@ class PendingOrderCurrencyTest extends IntegrationTestBase {
         User user = newUser("0.00");
         Ticker ticker = newTicker("100.00");
         holdingRepository.save(new Holding(portfolioOf(user), ticker, new BigDecimal("3"), new BigDecimal("80.00")));
-        OrderResponse order = portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.SELL,
+        OrderResponse order = orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.SELL,
                 OrderKind.STOP_LOSS, new BigDecimal("3"), null, new BigDecimal("90.00"), SupportedCurrency.EUR), user);
         assertThat(order.settlementCurrency()).isEqualTo(SupportedCurrency.EUR);
 
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("85.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("85.00"));
 
         // $255 - $1.00 commission = $254; x 0.995 / 1.10 = 229.7545... rounded DOWN
         Order filled = orderRepository.findById(order.id()).orElseThrow();
@@ -188,12 +190,12 @@ class PendingOrderCurrencyTest extends IntegrationTestBase {
         User user = newUser("1000.00");
         Ticker ticker = newTicker("110.00");
 
-        OrderResponse order = portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY,
+        OrderResponse order = orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY,
                 OrderKind.LIMIT, new BigDecimal("2"), new BigDecimal("100.00"), null), user);
 
         assertThat(order.settlementCurrency()).isNull();
         assertThat(portfolioOf(user).getReservedCash()).isEqualByComparingTo("201.00");
-        portfolioService.checkPendingOrders(ticker, new BigDecimal("95.00"));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal("95.00"));
         assertThat(portfolioOf(user).getCashBalance()).isEqualByComparingTo("809.00"); // 1000 - 190 - 1.00
         assertThat(portfolioOf(user).getReservedCash()).isEqualByComparingTo("0.00");
     }
@@ -204,7 +206,7 @@ class PendingOrderCurrencyTest extends IntegrationTestBase {
         Ticker ticker = newTicker("110.00");
 
         // each needs 101 / 1.0945 = 92.2796 EUR reserved: two fit in 250, three do not
-        int placed = runConcurrently(10, () -> portfolioService.placeOrder(limitBuyInEur(ticker, "1", "100.00"), user));
+        int placed = runConcurrently(10, () -> orderService.placeOrder(limitBuyInEur(ticker, "1", "100.00"), user));
 
         assertThat(placed).isEqualTo(2);
         WalletResponse eur = wallet(user, SupportedCurrency.EUR);

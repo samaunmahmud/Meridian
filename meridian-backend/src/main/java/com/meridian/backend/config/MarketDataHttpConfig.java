@@ -1,9 +1,9 @@
 package com.meridian.backend.config;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.ClientHttpRequestFactories;
-import org.springframework.boot.web.client.ClientHttpRequestFactorySettings;
-import org.springframework.boot.web.client.RestClientCustomizer;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -19,9 +19,9 @@ public class MarketDataHttpConfig {
     public RestClientCustomizer providerTimeouts(
             @Value("${marketdata.http.connect-timeout-ms:5000}") long connectTimeoutMs,
             @Value("${marketdata.http.read-timeout-ms:10000}") long readTimeoutMs) {
-        ClientHttpRequestFactorySettings settings = ClientHttpRequestFactorySettings.DEFAULTS
+        HttpClientSettings settings = HttpClientSettings.defaults()
                 .withConnectTimeout(Duration.ofMillis(connectTimeoutMs))
                 .withReadTimeout(Duration.ofMillis(readTimeoutMs));
-        return builder -> builder.requestFactory(ClientHttpRequestFactories.get(settings));
+        return builder -> builder.requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings));
     }
 }

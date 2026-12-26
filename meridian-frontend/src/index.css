@@ -6,34 +6,34 @@
    first paint by the script in index.html, toggled by lib/useTheme.js).
    Charts and SVGs read these variables directly: var(--c-gain) etc.
 ------------------------------------------------------------------- */
-/* The sky's own colours: indigo night for dark, a pale morning for light. Violet marks what can be pressed,
-   green and red are only for gains and losses. */
+/* Revolut-style palette: near-black (dark) or cool grey (light) page, borderless
+   rounded cards, one bright blue accent, green/red only for gains and losses. */
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --c-bg: #0a0c1f;
-  --c-surface: #161936;
-  --c-surface-2: #23274d;
-  --c-line: #343966;
+  --c-bg: #000000;
+  --c-surface: #1c1c1e;
+  --c-surface-2: #2c2c2e;
+  --c-line: #38383a;
   --c-text: #ffffff;
-  --c-muted: #c5c9e4;
-  --c-dim: #abb0d2;
+  --c-muted: #c2c2c8;
+  --c-dim: #a8a8b0;
   /* Border of form fields: 3:1 against the surface (WCAG 1.4.11). --c-line stays decorative. */
-  --c-control: #8186b0;
-  --c-accent: #b4abff;
-  --c-accent-ink: #0a0c1f;
-  /* Solid buttons and selected controls, with white text. */
-  --c-primary: #6959fa;
+  --c-control: #7c7c86;
+  --c-accent: #8aa2ff;
+  --c-accent-ink: #000000;
+  /* Solid buttons and selected controls: Revolut blue with white text. */
+  --c-primary: #0666eb;
   --c-on-primary: #ffffff;
-  --c-accent-soft: #2a2660;
+  --c-accent-soft: #1e2748;
   --c-gain: #3ddc84;
   --c-gain-soft: #10301f;
   --c-loss: #ff7a7a;
   --c-loss-soft: #3f171b;
   --c-on-loss: #1a0506;
-  --c-cash: #4a4f7c;
+  --c-cash: #4a4a52;
   /* categorical series colours (allocation, avatars) */
-  --c-s1: #b4abff;
+  --c-s1: #8aa2ff;
   --c-s2: #f5b53f;
   --c-s3: #b18cff;
   --c-s4: #35c9d8;
@@ -46,27 +46,27 @@
 :root[data-theme="light"] {
   color-scheme: light;
   /* Neutral light grey page with white cards (no blue or lavender tint). */
-  --c-bg: #eef0f9;
+  --c-bg: #f4f4f4;
   --c-surface: #ffffff;
-  --c-surface-2: #e9ecf8;
-  --c-line: #d9ddf0;
-  --c-text: #0d1033;
-  --c-muted: #4d5275;
-  --c-dim: #4d5275;
-  --c-control: #6f749a;
-  --c-accent: #4a39d8;
+  --c-surface-2: #efefef;
+  --c-line: #e6e6e6;
+  --c-text: #0b0b0f;
+  --c-muted: #5e5e5e;
+  --c-dim: #5e5e5e;
+  --c-control: #7a7a7a;
+  --c-accent: #1f4ff0;
   --c-accent-ink: #ffffff;
-  /* Solid buttons and selected controls, with white text. */
-  --c-primary: #5746ec;
+  /* Solid buttons and selected controls: Revolut blue with white text. */
+  --c-primary: #0666eb;
   --c-on-primary: #ffffff;
-  --c-accent-soft: #e5e2ff;
-  --c-gain: #086d39;
+  --c-accent-soft: #e6ebff;
+  --c-gain: #0a7a41;
   --c-gain-soft: #e2f5ea;
   --c-loss: #c81e2c;
   --c-loss-soft: #fde6e6;
   --c-on-loss: #ffffff;
   --c-cash: #b4b4bd;
-  --c-s1: #4a39d8;
+  --c-s1: #1f4ff0;
   --c-s2: #c98a0a;
   --c-s3: #6b4fd6;
   --c-s4: #0b7f8e;
@@ -99,12 +99,12 @@
   --color-on-loss: var(--c-on-loss);
 }
 
-/* Inter for reading, Bricolage Grotesque for balances and titles. Figures (font-mono) use Inter with tabular
-   digits so columns of numbers line up. */
+/* One sans-serif family, as in a banking app. Figures (font-mono) use Inter with tabular
+   digits so columns of numbers line up; big balances and titles use the tighter, bolder cut. */
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter Tight Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 .font-mono {
@@ -142,9 +142,7 @@ body {
 
 /* Big balances and page titles: bold, tight, tabular so a changing balance does not jiggle */
 .font-display {
-  font-weight: 750;
-  font-stretch: 88%;
-  letter-spacing: -0.03em;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -214,6 +212,23 @@ body {
   .fade-in, .toast-in, .skeleton, .sheet-in { animation: none; }
 }
 
+/* Home's balance sits on a soft glow of the accent colours, like a banking app's account wallpaper.
+   Decoration only (aria-hidden), behind the content (the section isolates its stacking). */
+.balance-glow {
+  position: absolute;
+  z-index: -1;
+  inset: -40px -16px 0;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 55% at 30% 35%, color-mix(in srgb, var(--c-accent) 38%, transparent), transparent 70%),
+    radial-gradient(35% 50% at 72% 30%, color-mix(in srgb, var(--c-s3) 32%, transparent), transparent 70%),
+    radial-gradient(45% 45% at 55% 75%, color-mix(in srgb, var(--c-s4) 18%, transparent), transparent 70%);
+  filter: blur(28px);
+}
+:root[data-theme="light"] .balance-glow {
+  display: none; /* light mode keeps the page a plain neutral grey */
+}
+
 /* Home's sky. Its colours are in lib/marketDay.js, which keeps white text readable on them. */
 .market-sky {
   position: relative;
@@ -242,6 +257,7 @@ body {
 .sky-star { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #ffffff; opacity: 0.75; }
 /* Both sit under the arch, against the ends of the session. */
 .sky-label { position: absolute; top: 33%; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.sky-label-close { transform: translateX(-100%); }
+.sky-label-open { transform: translateX(calc(-100% - 8px)); }
+.sky-label-close { transform: translateX(8px); }
 .market-sky-words { padding: 16px 20px 24px; background: rgb(4 6 28 / 0.38); }
 @media (min-width: 640px) { .market-sky-words { padding: 18px 36px 26px; } }

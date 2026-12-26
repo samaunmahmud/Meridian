@@ -39,6 +39,7 @@ const ROUTES = {
     const limit = Number(query.limit ?? 5);
     return { gainers: rows.filter((r) => r.changePercent > 0).slice(0, limit), losers: rows.filter((r) => r.changePercent < 0).reverse().slice(0, limit) };
   },
+  "GET /market/:id/execution-cost": ({ id, query }) => current().executionCost(id, query.side, query.quantity),
   "GET /tickers": () => TICKERS,
   "GET /tickers/search": () => [],
   "GET /prices/:id": ({ id, query }) => current().prices(id, query),
@@ -53,7 +54,13 @@ const ROUTES = {
   "GET /portfolio/benchmark": ({ query }) => current().benchmark(query.symbol, query.range),
   "GET /portfolio/risk": ({ query }) => current().risk(query.range, query.symbol),
   "GET /portfolio/rebalance": () => current().rebalance(),
+  "GET /portfolio/mirror": () => current().mirror(),
+  "GET /portfolio/real-return": ({ query }) => current().realReturn(query.symbol),
+  "GET /portfolio/stops": ({ query }) => current().stopCheck(query.days),
+  "GET /portfolio/concentration": () => current().concentration(),
   "PUT /portfolio/targets": ({ body }) => current().setTargets(body.targets),
+  "GET /portfolio/tax": ({ query }) => current().tax(query.year),
+  "GET /portfolio/books": () => current().books(),
   "GET /portfolio/transactions": () => current().transactions(),
   "GET /orders": () => current().orders(),
   "POST /orders": ({ body }) => current().place(body),

@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter'
-import '@fontsource-variable/bricolage-grotesque/wdth.css'
+import '@fontsource-variable/inter-tight'
 import './index.css'
 import App from './App.jsx'
 
