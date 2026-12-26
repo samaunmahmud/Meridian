@@ -5,6 +5,7 @@ import { addDays, isTradingDay, lastTraded, marketStatus, nextTradingDay, opensA
 import { diversification } from "./diversification";
 import { demoEstimate } from "./executionCost";
 import { mirror as behaviourMirror } from "./mirror";
+import { matched as matchedBenchmark, moneyWeighted } from "./realReturn";
 import { priceAt, TICKERS } from "./prices";
 import { taxReport } from "./tax";
 
@@ -492,8 +493,110 @@ export function createExchange(clock = Date.now) {
     return behaviourMirror(fills, closes);
   }
 
+  /** The day part of a moment, in UTC, which is what the money-weighted maths counts in. */
+  function isoDay(at) {
+    return new Date(at).toISOString().slice(0, 10);
+  }
+
+  /**
+   * What the money earned, next to how the investments did, next to the same money in a benchmark.
+   *
+   * The cash the account opened with is the first contribution: leaving it out would say the
+   * investor turned nothing into something.
+   */
+  function realReturn(symbol) {
+    const now = clock();
+    const today = isoDay(now);
+    const openedAt = Date.parse(orders[0].executedAt) - 60000;
+    const cashFlows = [
+      { on: isoDay(openedAt), amount: START_CASH },
+      ...flows().map((f) => ({ on: isoDay(f.at), amount: f.amount })),
+    ].sort((a, b) => a.on.localeCompare(b.on));
+
+    const nowWorth = portfolio().totalValue;
+    const mine = moneyWeighted(cashFlows, nowWorth, today);
+    const from = cashFlows[0].on;
+    const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
+    const old = days >= 30;
+
+    const points = history(null);
+    const total = points.at(-1).growth / points[0].growth;
+    const timeWeighted = old && total > 0 && days > 0 ? round((total ** (365 / days) - 1) * 100) : null;
+
+    let matched = null;
+    if (symbol) {
+      const name = ticker(symbol).symbol;
+      const counterfactual = matchedBenchmark(cashFlows, (day) => priceAt(name, Date.parse(`${day}T20:00:00Z`)), today);
+      const difference = mine.available && counterfactual.rate.available
+        ? round((mine.rate - counterfactual.rate.rate) * 100)
+        : null;
+      matched = {
+        symbol: name,
+        name: ticker(symbol).name,
+        moneyWeighted: counterfactual.rate.available ? round(counterfactual.rate.rate * 100) : null,
+        wouldBeWorth: Number.isFinite(counterfactual.endValue) ? round(counterfactual.endValue) : null,
+        difference,
+        missed: counterfactual.missed,
+      };
+    }
+
+    const rate = old && mine.available ? round(mine.rate * 100) : null;
+    const notes = [];
+    if (rate !== null && timeWeighted !== null) {
+      // One lump at the start makes the two measures the same thing by construction. Saying so is
+      // more use than explaining a gap that is not on the screen.
+      notes.push(cashFlows.filter((f) => f.amount !== 0).length <= 1
+        ? "You paid in once, at the start, so what your money earned and what the investments earned " +
+          "are the same number here. They only come apart once money goes in and out over time."
+        : "The gap between your return and the investments' own return is not a score for your timing. " +
+          "Paying money in regularly produces a gap all by itself, whatever the market then does. " +
+          "The comparison worth reading is yours against the benchmark on the same cash flows, " +
+          "because that holds the timing identical.");
+    }
+    if (!mine.unique) {
+      notes.push(
+        "Money went in, came out and went in again, so more than one yearly rate fits these flows. " +
+        "The one shown solves the equation; it is not the only number that does."
+      );
+    }
+    if (matched && matched.missed > 0) {
+      notes.push(`${matched.missed} of your contributions are older than the price record for ${matched.symbol}, so the comparison leaves them out on both sides.`);
+    }
+    notes.push(
+      "This is a paper-trading account. The prices are real and the fills are modelled, so these " +
+      "figures measure the decisions, not money that was ever at risk."
+    );
+
+    let headline;
+    if (!old) {
+      headline = `The account is ${days} ${days === 1 ? "day" : "days"} old. A yearly rate off that little would be arithmetic rather than information, so only the money is shown.`;
+    } else if (rate === null) {
+      headline = "There is no rate that fits these cash flows, so only the money is shown. What was made or lost is still exact.";
+    } else if (!matched || matched.moneyWeighted === null || matched.difference === null) {
+      headline = `Your money compounded at ${rate.toFixed(2)}% a year.`;
+    } else if (Math.abs(matched.difference) < 0.5) {
+      headline = `Your money compounded at ${rate.toFixed(2)}% a year. The same money in ${matched.symbol} would have come to much the same thing.`;
+    } else {
+      headline = `Your money compounded at ${rate.toFixed(2)}% a year. The same money, on the same days, in ${matched.symbol} would have compounded at ${matched.moneyWeighted.toFixed(2)}% \u2014 ${matched.difference > 0 ? "you are ahead by" : "you are behind by"} ${Math.abs(matched.difference).toFixed(2)} points a year.`;
+    }
+
+    return {
+      from, to: today,
+      moneyWeighted: rate,
+      unique: mine.unique,
+      timeWeighted,
+      matched,
+      paidIn: round(mine.paidIn),
+      takenOut: round(mine.takenOut),
+      nowWorth: round(nowWorth),
+      profit: round(mine.profit),
+      headline,
+      notes,
+    };
+  }
+
   return {
-    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions,
+    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions, realReturn,
     mirror: behaviour,
     subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
     status: () => ({ stocks: marketStatus(clock()), crypto: { open: true, nextOpen: null, nextClose: null } }),

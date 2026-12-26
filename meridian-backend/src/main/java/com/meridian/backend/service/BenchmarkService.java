@@ -160,6 +160,26 @@ public class BenchmarkService {
         return out;
     }
 
+    /**
+     * Every movement of money across the portfolio's boundary, including the cash the account opened
+     * with, which no transaction records. Oldest first.
+     *
+     * <p>The opening cash matters: to anything asking what the money earned, it is the first
+     * contribution, made on the day the account was opened. Leaving it out would say the investor
+     * turned nothing into something.
+     */
+    @Transactional(readOnly = true)
+    public List<Flow> moneyMoved(User user) {
+        Long portfolioId = portfolioRepository.findByUserId(user.getId()).map(p -> p.getId()).orElse(null);
+        List<Flow> flows = new ArrayList<>();
+        flows.add(new Flow(user.getCreatedAt(), STARTING_CASH));
+        if (portfolioId != null) {
+            flows.addAll(flowsInUsd(portfolioId));
+        }
+        flows.sort(Comparator.comparing(Flow::at));
+        return List.copyOf(flows);
+    }
+
     // What moved money into or out of the USD total that snapshots record (USD cash plus holdings): USD deposits,
     // withdrawals and conversions, and trades settled in another currency (the shares arrive or leave without USD).
     private List<Flow> flowsInUsd(Long portfolioId) {
