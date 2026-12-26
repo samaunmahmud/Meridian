@@ -57,6 +57,7 @@ const ROUTES = {
   "GET /portfolio/mirror": () => current().mirror(),
   "GET /portfolio/real-return": ({ query }) => current().realReturn(query.symbol),
   "GET /portfolio/stops": ({ query }) => current().stopCheck(query.days),
+  "GET /portfolio/concentration": () => current().concentration(),
   "PUT /portfolio/targets": ({ body }) => current().setTargets(body.targets),
   "GET /portfolio/tax": ({ query }) => current().tax(query.year),
   "GET /portfolio/books": () => current().books(),

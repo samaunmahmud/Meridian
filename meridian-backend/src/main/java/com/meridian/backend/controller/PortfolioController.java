@@ -1,5 +1,6 @@
 package com.meridian.backend.controller;
 
+import com.meridian.backend.dto.ConcentrationResponse;
 import com.meridian.backend.dto.BenchmarkResponse;
 import com.meridian.backend.dto.MirrorResponse;
 import com.meridian.backend.dto.BooksCheckResponse;
@@ -20,6 +21,7 @@ import com.meridian.backend.dto.TaxReportResponse;
 import com.meridian.backend.dto.TransactionResponse;
 import com.meridian.backend.dto.WithdrawRequest;
 import com.meridian.backend.model.User;
+import com.meridian.backend.service.ConcentrationService;
 import com.meridian.backend.service.BenchmarkService;
 import com.meridian.backend.service.BooksCheck;
 import com.meridian.backend.service.IdempotencyService;
@@ -53,13 +55,16 @@ public class PortfolioController {
     private final TaxReportService taxReport;
     private final RealReturnService realReturnService;
     private final StopCheckService stopCheckService;
+    private final ConcentrationService concentrationService;
 
     public PortfolioController(PortfolioService portfolioService, OrderService orderService, PerformanceService performanceService,
                                BenchmarkService benchmarkService, RebalanceService rebalanceService,
                                RiskService riskService, IdempotencyService idempotency, BooksCheck booksCheck,
                                TaxReportService taxReport, MirrorService mirrorService,
-                               RealReturnService realReturnService, StopCheckService stopCheckService) {
+                               RealReturnService realReturnService, StopCheckService stopCheckService,
+                               ConcentrationService concentrationService) {
         this.realReturnService = realReturnService;
+        this.concentrationService = concentrationService;
         this.stopCheckService = stopCheckService;
         this.portfolioService = portfolioService;
         this.orderService = orderService;
@@ -109,6 +114,17 @@ public class PortfolioController {
     public RealReturnResponse getRealReturn(@AuthenticationPrincipal User user,
                                             @RequestParam(required = false) String symbol) {
         return realReturnService.realReturn(user, symbol);
+    }
+
+    /**
+     * What the portfolio owns once the funds in it are opened up.
+     *
+     * <p>Shares are floors and the effective number of holdings is a range, because published
+     * constituent lists are partial. See {@code LookThrough}.
+     */
+    @GetMapping("/portfolio/concentration")
+    public ConcentrationResponse concentration(@AuthenticationPrincipal User user) {
+        return concentrationService.look(user);
     }
 
     /**

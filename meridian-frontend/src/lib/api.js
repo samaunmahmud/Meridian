@@ -296,6 +296,16 @@ export function getStopCheck(days) {
   return apiFetch(`/portfolio/stops${days ? `?days=${encodeURIComponent(days)}` : ""}`);
 }
 
+/**
+ * What the portfolio owns once the funds in it are opened up.
+ *
+ * Shares come back as floors and the effective holdings figure as a range, because published
+ * constituent lists stop at the top holdings.
+ */
+export function getConcentration() {
+  return apiFetch("/portfolio/concentration");
+}
+
 export function getOrders() {
   return apiFetch("/orders");
 }

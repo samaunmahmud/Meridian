@@ -1,0 +1,316 @@
+{
+  "note": "Worked examples for the look-through. The answer key was computed by an independent Python implementation written from the definitions, not by either port.",
+  "cases": [
+    {
+      "name": "an index fund and the three shares already inside it",
+      "positions": [
+        {
+          "symbol": "SPY",
+          "value": 2207.66
+        },
+        {
+          "symbol": "NVDA",
+          "value": 1394.1
+        },
+        {
+          "symbol": "AAPL",
+          "value": 1244.59
+        },
+        {
+          "symbol": "JPM",
+          "value": 909.09
+        },
+        {
+          "symbol": "BTC",
+          "value": 523.77
+        }
+      ],
+      "funds": {
+        "SPY": [
+          {
+            "symbol": "NVDA",
+            "weight": 0.075
+          },
+          {
+            "symbol": "AAPL",
+            "weight": 0.068
+          },
+          {
+            "symbol": "MSFT",
+            "weight": 0.062
+          },
+          {
+            "symbol": "AMZN",
+            "weight": 0.04
+          },
+          {
+            "symbol": "JPM",
+            "weight": 0.015
+          }
+        ]
+      },
+      "invested": 6279.21,
+      "seenThrough": 0.7398289912266033,
+      "unattributed": 0.2601710087733966,
+      "exposures": [
+        {
+          "symbol": "NVDA",
+          "share": 0.24838705824458807,
+          "direct": 1394.1,
+          "inside": 165.57449999999997,
+          "through": "BOTH"
+        },
+        {
+          "symbol": "AAPL",
+          "share": 0.2221156610465329,
+          "direct": 1244.59,
+          "inside": 150.12088,
+          "through": "BOTH"
+        },
+        {
+          "symbol": "JPM",
+          "share": 0.15005150329420422,
+          "direct": 909.09,
+          "inside": 33.1149,
+          "through": "BOTH"
+        },
+        {
+          "symbol": "BTC",
+          "share": 0.08341335932386398,
+          "direct": 523.77,
+          "inside": 0,
+          "through": "DIRECTLY"
+        },
+        {
+          "symbol": "MSFT",
+          "share": 0.02179811154587918,
+          "direct": 0,
+          "inside": 136.87492,
+          "through": "A_FUND"
+        },
+        {
+          "symbol": "AMZN",
+          "share": 0.014063297771534953,
+          "direct": 0,
+          "inside": 88.3064,
+          "through": "A_FUND"
+        }
+      ],
+      "atMost": 7.0832729668141585,
+      "atLeast": 2.9575924082556577
+    },
+    {
+      "name": "a fund nobody has loaded is money that cannot be seen into",
+      "positions": [
+        {
+          "symbol": "SPY",
+          "value": 6000.0
+        },
+        {
+          "symbol": "NVDA",
+          "value": 4000.0
+        }
+      ],
+      "funds": {
+        "SPY": []
+      },
+      "invested": 10000.0,
+      "seenThrough": 0.4,
+      "unattributed": 0.6,
+      "exposures": [
+        {
+          "symbol": "NVDA",
+          "share": 0.4,
+          "direct": 4000.0,
+          "inside": 0,
+          "through": "DIRECTLY"
+        }
+      ],
+      "atMost": 6.249999999999999,
+      "atLeast": 1.0
+    },
+    {
+      "name": "a fully known fund leaves no room for doubt",
+      "positions": [
+        {
+          "symbol": "FUN",
+          "value": 1000.0
+        }
+      ],
+      "funds": {
+        "FUN": [
+          {
+            "symbol": "AAA",
+            "weight": 0.5
+          },
+          {
+            "symbol": "BBB",
+            "weight": 0.3
+          },
+          {
+            "symbol": "CCC",
+            "weight": 0.2
+          }
+        ]
+      },
+      "invested": 1000.0,
+      "seenThrough": 1.0,
+      "unattributed": 0.0,
+      "exposures": [
+        {
+          "symbol": "AAA",
+          "share": 0.5,
+          "direct": 0,
+          "inside": 500.0,
+          "through": "A_FUND"
+        },
+        {
+          "symbol": "BBB",
+          "share": 0.3,
+          "direct": 0,
+          "inside": 300.0,
+          "through": "A_FUND"
+        },
+        {
+          "symbol": "CCC",
+          "share": 0.2,
+          "direct": 0,
+          "inside": 200.0,
+          "through": "A_FUND"
+        }
+      ],
+      "atMost": 2.6315789473684212,
+      "atLeast": 2.6315789473684212
+    },
+    {
+      "name": "five equal positions and no funds",
+      "positions": [
+        {
+          "symbol": "A",
+          "value": 200.0
+        },
+        {
+          "symbol": "B",
+          "value": 200.0
+        },
+        {
+          "symbol": "C",
+          "value": 200.0
+        },
+        {
+          "symbol": "D",
+          "value": 200.0
+        },
+        {
+          "symbol": "E",
+          "value": 200.0
+        }
+      ],
+      "funds": {},
+      "invested": 1000.0,
+      "seenThrough": 1.0,
+      "unattributed": 0.0,
+      "exposures": [
+        {
+          "symbol": "A",
+          "share": 0.2,
+          "direct": 200.0,
+          "inside": 0,
+          "through": "DIRECTLY"
+        },
+        {
+          "symbol": "B",
+          "share": 0.2,
+          "direct": 200.0,
+          "inside": 0,
+          "through": "DIRECTLY"
+        },
+        {
+          "symbol": "C",
+          "share": 0.2,
+          "direct": 200.0,
+          "inside": 0,
+          "through": "DIRECTLY"
+        },
+        {
+          "symbol": "D",
+          "share": 0.2,
+          "direct": 200.0,
+          "inside": 0,
+          "through": "DIRECTLY"
+        },
+        {
+          "symbol": "E",
+          "share": 0.2,
+          "direct": 200.0,
+          "inside": 0,
+          "through": "DIRECTLY"
+        }
+      ],
+      "atMost": 4.999999999999999,
+      "atLeast": 4.999999999999999
+    }
+  ],
+  "shared": [
+    {
+      "name": "SPY against QQQ",
+      "one": [
+        {
+          "symbol": "NVDA",
+          "weight": 0.075
+        },
+        {
+          "symbol": "AAPL",
+          "weight": 0.068
+        },
+        {
+          "symbol": "MSFT",
+          "weight": 0.062
+        },
+        {
+          "symbol": "AMZN",
+          "weight": 0.04
+        },
+        {
+          "symbol": "JPM",
+          "weight": 0.015
+        }
+      ],
+      "other": [
+        {
+          "symbol": "NVDA",
+          "weight": 0.09
+        },
+        {
+          "symbol": "AAPL",
+          "weight": 0.085
+        },
+        {
+          "symbol": "MSFT",
+          "weight": 0.08
+        },
+        {
+          "symbol": "TSLA",
+          "weight": 0.03
+        }
+      ],
+      "result": 0.20500000000000002
+    },
+    {
+      "name": "nothing in common",
+      "one": [
+        {
+          "symbol": "AAA",
+          "weight": 0.5
+        }
+      ],
+      "other": [
+        {
+          "symbol": "ZZZ",
+          "weight": 0.5
+        }
+      ],
+      "result": 0.0
+    }
+  ]
+}

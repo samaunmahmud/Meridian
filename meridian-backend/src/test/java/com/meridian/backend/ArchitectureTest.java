@@ -60,6 +60,14 @@ class ArchitectureTest {
     }
 
     @Test
+    void theLookThroughDependsOnNothingButJava() {
+        classes().that().haveSimpleName("LookThrough").or().haveSimpleNameStartingWith("LookThrough$")
+                .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.meridian.backend.service.concentration")
+                .because("its bounds can then be checked against an independent implementation without a database")
+                .check(APP);
+    }
+
+    @Test
     void theTaxArithmeticDependsOnNothingButJava() {
         classes().that().haveSimpleName("CapitalGains").or().haveSimpleNameStartingWith("CapitalGains$")
                 .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.meridian.backend.service")
