@@ -19,7 +19,7 @@ import java.util.List;
  *       the returns and however alike the rules are.</li>
  *   <li><b>Does picking the past winner help?</b> The probability of backtest overfitting, by the
  *       combinatorially symmetric cross-validation of Bailey, Borwein, López de Prado and Zhu, "The
- *       Probability of Backtest Overfitting", Journal of Computational Finance 20(4), 2017.</li>
+ *       Probability of Backtest Overfitting", Journal of Computational Finance.</li>
  *   <li><b>What happened next?</b> The rule that won the first 70% of the days, followed through the
  *       30% it had not seen.</li>
  * </ol>

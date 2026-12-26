@@ -27,6 +27,8 @@ public record Rule(Family family, int first, int second, double level) {
 
     /** Two averages this close, relative to their size, are equal: the rest is floating-point dust. */
     private static final double DUST = 1e-12;
+    /** A spread under a millionth of the price is what is left of rounding when the price stands still. */
+    private static final double STILL = 1e-6;
 
     /** Every setting of every chosen idea, always in the same order. This is the search. */
     public static List<Rule> grid(Collection<Family> chosen) {
@@ -116,19 +118,19 @@ public record Rule(Family family, int first, int second, double level) {
     private boolean[] reversion(double[] closes) {
         boolean[] own = new boolean[closes.length];
         boolean owning = false;
-        for (int t = warmUp(); t < closes.length; t++) {
-            double mean = 0;
-            for (int i = t - first + 1; i <= t; i++) {
-                mean += closes[i];
+        double sum = 0;
+        double squares = 0;
+        for (int t = 0; t < closes.length; t++) {
+            double leaving = t >= first ? closes[t - first] : 0;
+            sum += closes[t] - leaving;
+            squares += closes[t] * closes[t] - leaving * leaving;
+            if (t < warmUp()) {
+                continue;
             }
-            mean /= first;
-            double squares = 0;
-            for (int i = t - first + 1; i <= t; i++) {
-                squares += (closes[i] - mean) * (closes[i] - mean);
-            }
-            double spread = Math.sqrt(squares / first);
+            double mean = sum / first;
+            double spread = Math.sqrt(Math.max(0, squares / first - mean * mean));
             // A price that has not moved is at its average, not infinitely far from it.
-            double away = spread < DUST * mean ? 0 : (closes[t] - mean) / spread;
+            double away = spread < STILL * mean ? 0 : (closes[t] - mean) / spread;
             if (away <= -level) {
                 owning = true;
             } else if (away >= 0) {

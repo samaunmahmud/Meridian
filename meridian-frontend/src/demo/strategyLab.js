@@ -8,6 +8,7 @@ export const SHUFFLES = 499;
 const LEARNING_SHARE = 0.7;
 const SHUFFLE_SEED = 20261226;
 const NO_MOVEMENT = 1e-12;
+const STILL = 1e-6;
 
 /** Marsaglia's xorshift32, so a market or a shuffle comes out the same here, in Java and in Python. */
 export function createDice(seed) {
@@ -79,14 +80,16 @@ export function positions(rule, closes) {
     for (let t = first; t < closes.length; t++) own[t] = closes[t] > closes[t - first] ? 1 : 0;
   } else if (family === "REVERSION") {
     let owning = 0;
-    for (let t = first - 1; t < closes.length; t++) {
-      let mean = 0;
-      for (let i = t - first + 1; i <= t; i++) mean += closes[i];
-      mean /= first;
-      let squares = 0;
-      for (let i = t - first + 1; i <= t; i++) squares += (closes[i] - mean) * (closes[i] - mean);
-      const spread = Math.sqrt(squares / first);
-      const away = spread < NO_MOVEMENT * mean ? 0 : (closes[t] - mean) / spread;
+    let sum = 0;
+    let squares = 0;
+    for (let t = 0; t < closes.length; t++) {
+      const leaving = t >= first ? closes[t - first] : 0;
+      sum += closes[t] - leaving;
+      squares += closes[t] * closes[t] - leaving * leaving;
+      if (t < first - 1) continue;
+      const mean = sum / first;
+      const spread = Math.sqrt(Math.max(0, squares / first - mean * mean));
+      const away = spread < STILL * mean ? 0 : (closes[t] - mean) / spread;
       if (away <= -level) owning = 1;
       else if (away >= 0) owning = 0;
       own[t] = owning;
