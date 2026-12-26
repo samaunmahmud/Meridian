@@ -1,0 +1,155 @@
+{
+  "_note": "Read by both StopDistanceFixtureTest.java and stops.test.js so the two ports cannot drift. The closed-form values were produced by SciPy evaluating the same expression, and the formula itself was verified against a Monte Carlo of the random walk written in C: with finer sub-steps the simulation converges on these figures from below (0.483, 0.524, 0.545, 0.555, 0.562 against 0.566), which is how barrier discretisation behaves.",
+  "_tolerance": "The erf approximation is good to about 1.5e-7, so nothing here should be held tighter than 2e-7.",
+  "touchChance": [
+    {
+      "name": "a 5% stop on a 2%-a-day share over a month",
+      "drop": 0.05,
+      "dailySigma": 0.02,
+      "days": 20,
+      "chance": 0.566322129742,
+      "monteCarlo": {
+        "m1": 0.48326,
+        "m4": 0.524035,
+        "m16": 0.545315,
+        "m64": 0.554972,
+        "m256": 0.56154
+      }
+    },
+    {
+      "name": "a 10% stop on the same share",
+      "drop": 0.1,
+      "dailySigma": 0.02,
+      "days": 20,
+      "chance": 0.238810011302
+    },
+    {
+      "name": "a 2% stop over one week",
+      "drop": 0.02,
+      "dailySigma": 0.015,
+      "days": 5,
+      "chance": 0.546955587585,
+      "monteCarlo": {
+        "m1": 0.400095,
+        "m16": 0.505435,
+        "m256": 0.53633,
+        "m1024": 0.5427
+      }
+    },
+    {
+      "name": "a 15% stop over a quarter",
+      "drop": 0.15,
+      "dailySigma": 0.025,
+      "days": 60,
+      "chance": 0.401332320609
+    },
+    {
+      "name": "a wide stop on a calm share",
+      "drop": 0.08,
+      "dailySigma": 0.01,
+      "days": 10,
+      "chance": 0.008370252362
+    }
+  ],
+  "normalCdf": [
+    {
+      "z": 0.0,
+      "value": 0.5
+    },
+    {
+      "z": -1.0,
+      "value": 0.1586552539
+    },
+    {
+      "z": 1.96,
+      "value": 0.9750021049
+    },
+    {
+      "z": -3.0,
+      "value": 0.001349898
+    }
+  ],
+  "standardDeviation": {
+    "_note": "Sample, not population: the mean came from the same data.",
+    "values": [
+      2,
+      4,
+      4,
+      4,
+      5,
+      5,
+      7,
+      9
+    ],
+    "result": 2.138089935299,
+    "checkedAgainst": "numpy.std(ddof=1)"
+  },
+  "averageTrueRange": {
+    "_note": "The gaps between days are the point: a share opening 5% below yesterday has moved 5%, whatever its own bar says.",
+    "bars": [
+      {
+        "high": 11,
+        "low": 9,
+        "close": 10
+      },
+      {
+        "high": 12,
+        "low": 10,
+        "close": 11.5
+      },
+      {
+        "high": 11.8,
+        "low": 10.5,
+        "close": 11
+      },
+      {
+        "high": 13,
+        "low": 10.8,
+        "close": 12.8
+      }
+    ],
+    "days": 3,
+    "result": 1.833333333333
+  },
+  "gapDown": {
+    "_note": "The bar's own range is 1, but the share fell from 100 to 91, so the true range is 9.",
+    "bars": [
+      {
+        "high": 100,
+        "low": 99,
+        "close": 100
+      },
+      {
+        "high": 92,
+        "low": 91,
+        "close": 91.5
+      }
+    ],
+    "days": 14,
+    "result": 9.0
+  },
+  "intradayDip": {
+    "_note": "A day that dipped and recovered is precisely the day a tight stop is taken out on, so the low is read rather than the close.",
+    "bars": [
+      {
+        "high": 100,
+        "low": 100,
+        "close": 100
+      },
+      {
+        "high": 100,
+        "low": 90,
+        "close": 100
+      },
+      {
+        "high": 100,
+        "low": 100,
+        "close": 100
+      }
+    ],
+    "drop": 0.05,
+    "days": 2,
+    "touched": 1,
+    "windows": 1
+  }
+}

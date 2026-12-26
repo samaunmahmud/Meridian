@@ -14,6 +14,7 @@ import com.meridian.backend.dto.RebalanceResponse;
 import com.meridian.backend.dto.ReplaceOrderRequest;
 import com.meridian.backend.dto.RealReturnResponse;
 import com.meridian.backend.dto.RiskResponse;
+import com.meridian.backend.dto.StopCheckResponse;
 import com.meridian.backend.dto.TargetsRequest;
 import com.meridian.backend.dto.TaxReportResponse;
 import com.meridian.backend.dto.TransactionResponse;
@@ -28,6 +29,7 @@ import com.meridian.backend.service.PortfolioService;
 import com.meridian.backend.service.OrderService;
 import com.meridian.backend.service.RebalanceService;
 import com.meridian.backend.service.RiskService;
+import com.meridian.backend.service.StopCheckService;
 import com.meridian.backend.service.performance.RealReturnService;
 import com.meridian.backend.service.TaxReportService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -50,13 +52,15 @@ public class PortfolioController {
     private final BooksCheck booksCheck;
     private final TaxReportService taxReport;
     private final RealReturnService realReturnService;
+    private final StopCheckService stopCheckService;
 
     public PortfolioController(PortfolioService portfolioService, OrderService orderService, PerformanceService performanceService,
                                BenchmarkService benchmarkService, RebalanceService rebalanceService,
                                RiskService riskService, IdempotencyService idempotency, BooksCheck booksCheck,
                                TaxReportService taxReport, MirrorService mirrorService,
-                               RealReturnService realReturnService) {
+                               RealReturnService realReturnService, StopCheckService stopCheckService) {
         this.realReturnService = realReturnService;
+        this.stopCheckService = stopCheckService;
         this.portfolioService = portfolioService;
         this.orderService = orderService;
         this.performanceService = performanceService;
@@ -105,6 +109,18 @@ public class PortfolioController {
     public RealReturnResponse getRealReturn(@AuthenticationPrincipal User user,
                                             @RequestParam(required = false) String symbol) {
         return realReturnService.realReturn(user, symbol);
+    }
+
+    /**
+     * Whether the stops on the open orders are far enough away to survive each share's own movement.
+     *
+     * <p>{@code days} is the holding period the figures are quoted over; twenty by default, which is
+     * about a trading month.
+     */
+    @GetMapping("/portfolio/stops")
+    public StopCheckResponse getStopCheck(@AuthenticationPrincipal User user,
+                                          @RequestParam(required = false) Integer days) {
+        return stopCheckService.check(user, days);
     }
 
     @GetMapping("/portfolio/risk")
