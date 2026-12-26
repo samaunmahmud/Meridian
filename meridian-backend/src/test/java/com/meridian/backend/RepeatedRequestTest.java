@@ -10,7 +10,7 @@ import com.meridian.backend.model.SupportedCurrency;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
 import com.meridian.backend.service.IdempotencyService;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +44,7 @@ class RepeatedRequestTest extends IntegrationTestBase {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
     @Autowired IdempotencyService idempotency;
 
     private record Account(User user, Cookie session) {
@@ -82,7 +82,7 @@ class RepeatedRequestTest extends IntegrationTestBase {
     }
 
     private int ordersOf(Account account) {
-        return portfolioService.getOrderHistory(account.user()).size();
+        return orderService.getOrderHistory(account.user()).size();
     }
 
     @Test
@@ -187,7 +187,7 @@ class RepeatedRequestTest extends IntegrationTestBase {
         JsonNode again = body(send(HttpMethod.PUT, "/api/orders/" + id, account, "change", terms));
 
         assertThat(again).isEqualTo(first);
-        assertThat(portfolioService.getOpenOrders(account.user())).hasSize(1);
+        assertThat(orderService.getOpenOrders(account.user())).hasSize(1);
     }
 
     @Test
@@ -204,10 +204,10 @@ class RepeatedRequestTest extends IntegrationTestBase {
                 BigDecimal.ONE, null, null);
 
         int answered = runConcurrently(20, () -> idempotency.once(user, "burst", "place order", request, OrderResponse.class,
-                () -> portfolioService.placeOrder(request, user)));
+                () -> orderService.placeOrder(request, user)));
 
         assertThat(answered).isEqualTo(20);
-        assertThat(portfolioService.getOrderHistory(user)).hasSize(1);
+        assertThat(orderService.getOrderHistory(user)).hasSize(1);
         assertThat(portfolioOf(user).getCashBalance()).isEqualByComparingTo("9899.00");
     }
 

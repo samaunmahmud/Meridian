@@ -11,7 +11,8 @@ import com.meridian.backend.model.OrderStatus;
 import com.meridian.backend.model.OrderType;
 import com.meridian.backend.model.Ticker;
 import com.meridian.backend.model.User;
-import com.meridian.backend.service.PortfolioService;
+import com.meridian.backend.service.OrderService;
+import com.meridian.backend.service.PendingOrderFiller;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -22,7 +23,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TrailingStopTest extends IntegrationTestBase {
 
-    @Autowired PortfolioService portfolioService;
+    @Autowired OrderService orderService;
+    @Autowired PendingOrderFiller pendingOrderFiller;
 
     private OrderRequest trailingSell(Ticker t, String qty, String percent) {
         return new OrderRequest(t.getSymbol(), OrderType.SELL, OrderKind.TRAILING_STOP, new BigDecimal(qty),
@@ -41,7 +43,7 @@ class TrailingStopTest extends IntegrationTestBase {
 
     private void tick(Ticker ticker, String price) {
         setPrice(ticker, price);
-        portfolioService.checkPendingOrders(ticker, new BigDecimal(price));
+        pendingOrderFiller.checkPendingOrders(ticker, new BigDecimal(price));
     }
 
     @Test
@@ -49,7 +51,7 @@ class TrailingStopTest extends IntegrationTestBase {
         Ticker ticker = newTicker("100.00");
         User user = ownerOf(ticker, "5", "80.00");
 
-        OrderResponse placed = portfolioService.placeOrder(trailingSell(ticker, "5", "10"), user);
+        OrderResponse placed = orderService.placeOrder(trailingSell(ticker, "5", "10"), user);
         assertThat(placed.status()).isEqualTo(OrderStatus.PENDING);
         assertThat(placed.stopPrice()).isEqualByComparingTo("90.00");
         assertThat(placed.trailPercent()).isEqualByComparingTo("10");
@@ -74,9 +76,9 @@ class TrailingStopTest extends IntegrationTestBase {
     void cancellingReleasesTheShares() {
         Ticker ticker = newTicker("50.00");
         User user = ownerOf(ticker, "4", "40.00");
-        OrderResponse placed = portfolioService.placeOrder(trailingSell(ticker, "4", "5"), user);
+        OrderResponse placed = orderService.placeOrder(trailingSell(ticker, "4", "5"), user);
 
-        portfolioService.cancelOrder(placed.id(), user);
+        orderService.cancelOrder(placed.id(), user);
 
         Holding holding = holdingRepository.findByPortfolioIdAndTickerId(portfolioOf(user).getId(), ticker.getId()).orElseThrow();
         assertThat(holding.getReservedQuantity()).isEqualByComparingTo("0");
@@ -89,16 +91,16 @@ class TrailingStopTest extends IntegrationTestBase {
         Ticker ticker = newTicker("50.00");
         User user = ownerOf(ticker, "2", "40.00");
 
-        assertThatThrownBy(() -> portfolioService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY,
+        assertThatThrownBy(() -> orderService.placeOrder(new OrderRequest(ticker.getSymbol(), OrderType.BUY,
                 OrderKind.TRAILING_STOP, BigDecimal.ONE, null, null, null, new BigDecimal("5")), user))
                 .isInstanceOf(InvalidRequestException.class).hasMessageContaining("sell side");
-        assertThatThrownBy(() -> portfolioService.placeOrder(trailingSell(ticker, "1", null), user))
+        assertThatThrownBy(() -> orderService.placeOrder(trailingSell(ticker, "1", null), user))
                 .isInstanceOf(InvalidRequestException.class).hasMessageContaining("trail");
-        assertThatThrownBy(() -> portfolioService.placeOrder(trailingSell(ticker, "1", "0.1"), user))
+        assertThatThrownBy(() -> orderService.placeOrder(trailingSell(ticker, "1", "0.1"), user))
                 .isInstanceOf(InvalidRequestException.class);
-        assertThatThrownBy(() -> portfolioService.placeOrder(trailingSell(ticker, "1", "75"), user))
+        assertThatThrownBy(() -> orderService.placeOrder(trailingSell(ticker, "1", "75"), user))
                 .isInstanceOf(InvalidRequestException.class);
-        assertThatThrownBy(() -> portfolioService.placeOrder(trailingSell(ticker, "3", "5"), user))
+        assertThatThrownBy(() -> orderService.placeOrder(trailingSell(ticker, "3", "5"), user))
                 .isInstanceOf(InsufficientSharesException.class);
     }
 }

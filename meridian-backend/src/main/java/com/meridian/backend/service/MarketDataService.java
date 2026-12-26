@@ -40,7 +40,7 @@ public class MarketDataService {
     private final PriceWebSocketHandler priceWebSocketHandler;
     private final ObjectMapper objectMapper;
     private final AlertService alertService;
-    private final PortfolioService portfolioService;
+    private final PendingOrderFiller pendingOrderFiller;
     private final Clock clock;
     private final MoversService moversService;
 
@@ -54,7 +54,7 @@ public class MarketDataService {
                               PriceWebSocketHandler priceWebSocketHandler,
                               ObjectMapper objectMapper,
                               AlertService alertService,
-                              PortfolioService portfolioService,
+                              PendingOrderFiller pendingOrderFiller,
                               Clock clock,
                               MoversService moversService) {
         this.tickerRepository = tickerRepository;
@@ -63,7 +63,7 @@ public class MarketDataService {
         this.priceWebSocketHandler = priceWebSocketHandler;
         this.objectMapper = objectMapper;
         this.alertService = alertService;
-        this.portfolioService = portfolioService;
+        this.pendingOrderFiller = pendingOrderFiller;
         this.clock = clock;
         this.moversService = moversService;
     }
@@ -92,7 +92,7 @@ public class MarketDataService {
 
         broadcastUpdate(symbol, price, recordedAt);
         alertService.checkAlertsForTicker(ticker, price);
-        portfolioService.checkPendingOrders(ticker, price);
+        pendingOrderFiller.checkPendingOrders(ticker, price);
     }
 
     // The provider returns null when it has no price for the symbol (it
