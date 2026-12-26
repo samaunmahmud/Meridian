@@ -16,7 +16,7 @@ shared mistake:
 
 Definitions used:
   Probability of backtest overfitting: D. Bailey, J. Borwein, M. Lopez de Prado and Q. J. Zhu, "The Probability of
-      Backtest Overfitting", Journal of Computational Finance 20(4), 2017. Sixteen blocks, every choice of eight,
+      Backtest Overfitting", Journal of Computational Finance. Sixteen blocks, every choice of eight,
       relative rank r / (N + 1), overfitted when the logit of that rank is at or below zero.
   Permutation p-value: (1 + number of shuffles at least as good) / (1 + number of shuffles).
   Random numbers: G. Marsaglia, "Xorshift RNGs", Journal of Statistical Software 8(14), 2003, triple 13, 17, 5.
