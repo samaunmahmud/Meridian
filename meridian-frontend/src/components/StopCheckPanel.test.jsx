@@ -61,8 +61,8 @@ describe("are your stops inside the noise", () => {
     const tight = (await screen.findByText("TIGHT")).closest("div.rounded-2xl");
     const wide = screen.getByText("WIDE").closest("div.rounded-2xl");
 
-    expect(tight.className).toContain("bg-loss/15");
-    expect(wide.className).not.toContain("bg-loss/15");
+    expect(tight.className).toContain("bg-loss-dim");
+    expect(wide.className).not.toContain("bg-loss-dim");
   });
 
   it("says when the share's falls arrive in bigger pieces than the model allows for", async () => {

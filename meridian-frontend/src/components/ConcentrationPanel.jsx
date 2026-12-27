@@ -16,7 +16,7 @@ const percent = (value) => (value == null ? "—" : `${value.toFixed(1)}%`);
  */
 function Spread({ data }) {
   return (
-    <div className="rounded-2xl bg-black/15 p-4">
+    <div className="rounded-2xl bg-panel-2 p-4">
       <span className="text-xs text-dim">Your money behaves like</span>
       {/* One text node, not a number and a styled "to" either side of it. A screen reader reads
           "3.0 to 7.1 separate companies" as a phrase rather than three loose fragments. */}
@@ -45,18 +45,18 @@ function ExposureRow({ exposure, widest }) {
           {exposure.symbol}
           <span className="ml-2 text-xs font-normal text-dim">{exposure.name}</span>
           {exposure.twice && (
-            <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+            <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-panel-2 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
               held twice
             </span>
           )}
         </span>
-        <span className="tabular-nums">
+        <span className="shrink-0 whitespace-nowrap tabular-nums">
           <span className="text-dim">at least </span>
           {percent(exposure.share)}
         </span>
       </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
-        <div className="h-full rounded-full bg-white/50" style={{ width: `${width}%` }} />
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-panel-2">
+        <div className="h-full rounded-full bg-primary" style={{ width: `${width}%` }} />
       </div>
       {exposure.twice && (
         <p className="mt-1 text-xs text-dim tabular-nums">
@@ -117,7 +117,7 @@ export default function ConcentrationPanel({ refreshKey }) {
           </div>
 
           {data.exposures.length > 0 && (
-            <ul className="mt-4 divide-y divide-white/10">
+            <ul className="mt-4 divide-y divide-line">
               {data.exposures.map((exposure) => (
                 <ExposureRow key={exposure.symbol} exposure={exposure} widest={widest} />
               ))}
@@ -125,7 +125,7 @@ export default function ConcentrationPanel({ refreshKey }) {
           )}
 
           {data.overlaps.length > 0 && (
-            <div className="mt-4 rounded-2xl bg-black/15 p-4">
+            <div className="mt-4 rounded-2xl bg-panel-2 p-4">
               <h3 className="text-sm font-semibold">Funds holding the same things</h3>
               <ul className="mt-2 space-y-1 text-xs text-dim">
                 {data.overlaps.map((overlap) => (
@@ -139,7 +139,7 @@ export default function ConcentrationPanel({ refreshKey }) {
 
           {data.funds.length > 0 && (
             <div className="mt-4 text-xs text-dim">
-              <h3 className="font-semibold text-white/80">How much of each fund is on record</h3>
+              <h3 className="font-semibold text-muted">How much of each fund is on record</h3>
               <ul className="mt-2 space-y-1">
                 {data.funds.map((fund) => (
                   <li key={fund.symbol} className="tabular-nums">
@@ -155,7 +155,7 @@ export default function ConcentrationPanel({ refreshKey }) {
             </div>
           )}
 
-          <p className="mt-4 flex gap-1.5 border-t border-white/10 pt-3 text-xs leading-relaxed text-dim">
+          <p className="mt-4 flex gap-1.5 border-t border-line pt-3 text-xs leading-relaxed text-dim">
             <Icon name="info" className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>{data.limitation}</span>
           </p>

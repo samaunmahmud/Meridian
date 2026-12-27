@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { getStopCheck } from "../lib/api";
 import Icon from "./Icon";
+import Segmented from "./Segmented";
 import Skeleton from "./Skeleton";
 
-const HORIZONS = [5, 20, 60];
+const HORIZONS = [5, 20, 60].map((days) => ({ key: days, label: `${days}d` }));
 
 const money = (value) =>
   value == null ? "—" : value.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -37,7 +38,7 @@ function Chances({ stop }) {
 
 function StopRow({ stop }) {
   return (
-    <div className={`rounded-2xl p-4 ${stop.insideTheNoise ? "bg-loss/15" : "bg-black/15"}`}>
+    <div className={`rounded-2xl p-4 ${stop.insideTheNoise ? "bg-loss-dim" : "bg-panel-2"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-sm font-semibold">
           {stop.symbol}
@@ -100,21 +101,7 @@ export default function StopCheckPanel({ refreshKey }) {
         <h2 id="stops-heading" className="text-lg font-bold">
           Are your stops inside the noise?
         </h2>
-        <div className="flex gap-1" role="group" aria-label="Holding period">
-          {HORIZONS.map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => setDays(option)}
-              aria-pressed={days === option}
-              className={`rounded-full px-3 py-1 text-xs font-semibold tabular-nums ${
-                days === option ? "bg-white/20" : "bg-black/20 text-dim hover:bg-black/30"
-              }`}
-            >
-              {option}d
-            </button>
-          ))}
-        </div>
+        <Segmented label="Holding period" options={HORIZONS} value={days} onChange={setDays} />
       </div>
 
       {!data ? (
@@ -129,7 +116,7 @@ export default function StopCheckPanel({ refreshKey }) {
             ))}
           </div>
 
-          <p className="mt-4 border-t border-white/10 pt-3 text-xs leading-relaxed text-dim">{data.limitation}</p>
+          <p className="mt-4 border-t border-line pt-3 text-xs leading-relaxed text-dim">{data.limitation}</p>
         </>
       )}
     </section>

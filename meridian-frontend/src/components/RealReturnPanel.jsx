@@ -19,7 +19,7 @@ const rate = (value) => (value == null ? "—" : `${value >= 0 ? "+" : ""}${valu
  */
 function Figure({ title, question, value, tone = "", footnote }) {
   return (
-    <div className="rounded-2xl bg-black/15 p-4">
+    <div className="rounded-2xl bg-panel-2 p-4">
       <h3 className="text-sm font-semibold">{title}</h3>
       <p className={`mt-1 text-2xl font-bold tabular-nums ${tone}`}>{value}</p>
       <p className="mt-1 text-xs text-dim">{question}</p>

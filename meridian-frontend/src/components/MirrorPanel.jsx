@@ -13,9 +13,9 @@ function Lean({ ratio, reference }) {
   const biased = ratio > 1;
   return (
     <div className="mt-3">
-      <div className="relative h-2 rounded-full bg-black/20" role="img"
+      <div className="relative h-2 rounded-full bg-line" role="img"
            aria-label={`A ratio of ${ratio.toFixed(2)}, against ${reference} across 10,000 real accounts`}>
-        <div className="absolute inset-y-0 left-1/2 w-px bg-white/30" />
+        <div className="absolute inset-y-0 left-1/2 w-px bg-muted" />
         <div
           className={`absolute inset-y-0 rounded-full ${biased ? "bg-loss" : "bg-gain"}`}
           style={biased ? { left: "50%", width: `${span * 50}%` } : { right: "50%", width: `${span * 50}%` }}
@@ -33,7 +33,7 @@ function Lean({ ratio, reference }) {
 /** A figure with the evidence under it, and the p-value stated rather than implied. */
 function Finding({ title, value, pValue, significant, children, summary }) {
   return (
-    <div className="rounded-2xl bg-black/15 p-4">
+    <div className="rounded-2xl bg-panel-2 p-4">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-sm font-semibold">{title}</h3>
         {value != null && <span className="text-xl font-bold tabular-nums">{value}</span>}
@@ -55,8 +55,8 @@ function Finding({ title, value, pValue, significant, children, summary }) {
  * What your own trade log says about how you trade.
  *
  * Every paper platform shows a profit and loss, which is the one thing a simulator teaches badly.
- * This shows the behaviour behind it, measured against the clinician of this field: Odean's 1998
- * study of 10,000 brokerage accounts.
+ * This shows the behaviour behind it, measured against the best-known study of it: Odean's 1998
+ * paper on 10,000 brokerage accounts.
  *
  * Every figure carries its p-value, because a behaviour report that cannot be checked is a
  * horoscope — and when there is not enough trading to say anything, it says that instead.
