@@ -8,6 +8,7 @@ meridian-frontend/node_modules/
 meridian-frontend/dist/
 
 # Shared
+__pycache__/
 scripts/load-test/cookies.json
 scripts/load-test/node_modules/
 scripts/load-test/package*.json
