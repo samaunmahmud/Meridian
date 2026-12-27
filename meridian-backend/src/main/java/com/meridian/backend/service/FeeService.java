@@ -15,7 +15,7 @@ public class FeeService {
     // from a non-USD wallet alike) — how FX revenue works in an app like this.
     public static final BigDecimal FX_SPREAD = new BigDecimal("0.005");
 
-    private static final BigDecimal COMMISSION_RATE = new BigDecimal("0.0025"); // 0.25%
+    public static final BigDecimal COMMISSION_RATE = new BigDecimal("0.0025"); // 0.25%
     private static final BigDecimal MINIMUM_FEE = new BigDecimal("1.00");
 
     public BigDecimal commissionFor(BigDecimal notional) {

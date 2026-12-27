@@ -316,6 +316,18 @@ export function getSettlement() {
   return apiFetch("/portfolio/settlement");
 }
 
+/**
+ * Tries every setting of the chosen ideas on one price history and says whether the best was luck.
+ *
+ * `search` is { symbol } or { prices: [{ date, close }] } or { seed }, with { families, costBps, searches }. The answer's
+ * `verdict` is "NOT_ENOUGH", "LUCK" or "PATTERN"; everything from `best` on is null for the first.
+ */
+export async function searchLab(search) {
+  // The demo does this work in the page itself, so give the page a moment to say that it has started.
+  if (inDemo()) await new Promise((resolve) => setTimeout(resolve, 50));
+  return apiFetch("/lab/search", { method: "POST", body: JSON.stringify(search) });
+}
+
 export function getOrders() {
   return apiFetch("/orders");
 }

@@ -5,6 +5,7 @@ import Logo from "./Logo";
 export const NAV_ITEMS = [
   { key: "home", label: "Home", icon: "home" },
   { key: "portfolio", label: "Portfolio", icon: "pie" },
+  { key: "lab", label: "Lab", icon: "flask" },
   { key: "alerts", label: "Alerts", icon: "bell" },
   { key: "accounts", label: "Accounts", icon: "wallet" },
   { key: "activity", label: "Activity", icon: "pulse" },
@@ -73,7 +74,7 @@ export function MobileNav({ activeTab, onTabChange }) {
   return (
     <nav
       aria-label="Main"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-panel/90 backdrop-blur-xl border-t border-line grid grid-cols-5 pt-2 pb-[max(env(safe-area-inset-bottom),10px)]"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-panel/90 backdrop-blur-xl border-t border-line grid grid-cols-6 pt-2 pb-[max(env(safe-area-inset-bottom),10px)]"
     >
       {NAV_ITEMS.filter((item) => !item.desktopOnly).map((item) => {
         const active = activeTab === item.key;

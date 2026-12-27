@@ -63,6 +63,7 @@ const ROUTES = {
   "GET /portfolio/tax": ({ query }) => current().tax(query.year),
   "GET /portfolio/books": () => current().books(),
   "GET /portfolio/transactions": () => current().transactions(),
+  "POST /lab/search": ({ body }) => current().searchLab(body),
   "GET /orders": () => current().orders(),
   "POST /orders": ({ body }) => current().place(body),
   "PUT /orders/:id": ({ id, body }) => current().replace(id, body),

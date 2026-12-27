@@ -76,6 +76,19 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  strategy-lab-reference:
+    name: Strategy lab against an independent reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # StrategyLab.java and strategyLab.js are both held to strategy-lab-example.json. This reworks that
+      # file in numpy from the published definitions, the slow way, so neither of them wrote its own answers.
+      - run: pip install 'numpy==2.5.3'
+      - run: python3 tools/strategy_lab_reference.py --check
+
   tail-risk-reference:
     name: Tail risk against an independent reference
     runs-on: ubuntu-latest

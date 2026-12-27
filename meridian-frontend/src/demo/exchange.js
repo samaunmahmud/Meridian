@@ -10,6 +10,7 @@ import { judge as judgeStop } from "./stops";
 import { replay as replaySettlement, settlementDate, violationsInWindow } from "./settlement";
 import { CONSTITUENTS, FUNDS, priceAt, PUBLISHED_ON, TICKERS } from "./prices";
 import { lookThrough } from "./lookThrough";
+import { labAnswer, patternlessMarket } from "./strategyLab";
 import { taxReport } from "./tax";
 import { BASEL_TAIL, backtest as tailBacktest, gaussian as tailGaussian, historical as tailHistorical, scaleOverDays } from "./tailRisk";
 
@@ -656,6 +657,17 @@ export function createExchange(clock = Date.now) {
     return bars;
   }
 
+  /** The strategy lab, on a made-up market, the user's own file, or six years of this demo's closes. */
+  function searchLab({ symbol, prices: rows, seed, ...search }) {
+    if (seed != null) return labAnswer({ dates: null, closes: patternlessMarket(seed), ...search });
+    if (rows) return labAnswer({ dates: rows.map((r) => r.date), closes: rows.map((r) => r.close), ...search });
+    const { symbol: known } = ticker(symbol);
+    const today = newYorkTime(new Date(clock())).date;
+    const dates = [];
+    for (let date = addDays(today, -6 * 365); date < today; date = addDays(date, 1)) if (isTradingDay(date)) dates.push(date);
+    return labAnswer({ dates, closes: dates.map((date) => priceAt(known, closesAt(date))), ...search });
+  }
+
   /**
    * What the account actually owns once the funds in it are opened up.
    *
@@ -846,7 +858,7 @@ export function createExchange(clock = Date.now) {
   }
 
   return {
-    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions, realReturn, stopCheck, concentration, settlement,
+    tick, portfolio, books, tax, history, benchmark, risk, performance, rebalance, changes, prices, positions, realReturn, stopCheck, concentration, settlement, searchLab,
     mirror: behaviour,
     subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
     status: () => ({ stocks: marketStatus(clock()), crypto: { open: true, nextOpen: null, nextClose: null } }),

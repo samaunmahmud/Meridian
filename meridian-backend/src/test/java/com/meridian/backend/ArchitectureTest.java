@@ -77,6 +77,14 @@ class ArchitectureTest {
     }
 
     @Test
+    void theStrategyLabDependsOnNothingButJava() {
+        classes().that().resideInAPackage("..service.lab..")
+                .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.meridian.backend.service.lab")
+                .because("its verdicts can then be checked against an independent implementation without a database")
+                .check(APP);
+    }
+
+    @Test
     void theTaxArithmeticDependsOnNothingButJava() {
         classes().that().haveSimpleName("CapitalGains").or().haveSimpleNameStartingWith("CapitalGains$")
                 .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.meridian.backend.service")

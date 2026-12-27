@@ -6,6 +6,13 @@ const PATHS = {
       <path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" />
     </>
   ),
+  flask: (
+    <>
+      <path d="M9 3h6" />
+      <path d="M10 3v6.2L4.7 18a2 2 0 0 0 1.7 3h11.2a2 2 0 0 0 1.7-3L14 9.2V3" />
+      <path d="M7.4 14.5h9.2" />
+    </>
+  ),
   back: <path d="M15 18l-6-6 6-6" />,
   right: <path d="m9 18 6-6-6-6" />,
   dash: (
