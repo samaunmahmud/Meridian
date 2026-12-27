@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { forgotPassword, login, register, resetPassword } from "../lib/api";
+import DemoButton from "./DemoButton";
 import Icon from "./Icon";
 import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
@@ -67,8 +68,9 @@ const TABS = [
 
 // Modes: "login" and "register" (the two tabs), "forgot" (ask for a reset
 // link) and "reset" (choose a new password; only when the page was opened from
-// the link in the reset email, which App passes in as `resetToken`).
-export default function AuthPage({ onAuthenticated, resetToken = null, onResetDone, notice = null }) {
+// the link in the reset email, which App passes in as `resetToken`). `onDemo` opens the browser
+// demo; without it there is no demo button.
+export default function AuthPage({ onAuthenticated, resetToken = null, onResetDone, onDemo, notice = null }) {
   const [mode, setMode] = useState(resetToken ? "reset" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -165,7 +167,7 @@ export default function AuthPage({ onAuthenticated, resetToken = null, onResetDo
             <span className="text-accent">every currency.</span>
           </p>
           <p className="text-muted text-base leading-relaxed mt-5 max-w-[440px]">
-            Stocks, crypto and multi-currency wallets in one calm place. Practice with $10,000 in virtual cash.
+            Stocks, crypto and multi-currency wallets in one calm place. Practise with $10,000 in virtual cash.
           </p>
           <ul className="mt-8 space-y-3">
             {FEATURES.map((f) => (
@@ -311,6 +313,11 @@ export default function AuthPage({ onAuthenticated, resetToken = null, onResetDo
               {submitting ? "Please wait…" : COPY.button}
             </button>
           </form>
+          {isTab && onDemo && (
+            <div className="mt-4">
+              <DemoButton onClick={onDemo} />
+            </div>
+          )}
           </div>
 
           <div className="flex items-center justify-center gap-2 mt-7 text-xs text-muted">
