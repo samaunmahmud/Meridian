@@ -43,6 +43,7 @@ SHOTS = [
     dict(name="risk", device=DESKTOP, tab="Portfolio", region="Risk", width=752),
     dict(name="targets", device=DESKTOP, tab="Portfolio", region="Target allocation", width=752),
     dict(name="orders", device=DESKTOP, tab="Portfolio", region="Order history", width=752),
+    dict(name="lab", device=DESKTOP, tab="Lab", full=True, max_height=1480),
     # Phone.
     dict(name="phone-home", device=PHONE, tab="Home"),
     dict(name="phone-stock", device=PHONE, tab="Home", open_stock="NVDA"),

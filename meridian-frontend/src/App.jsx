@@ -40,6 +40,7 @@ const PortfolioAllocation = lazy(() => import("./components/PortfolioAllocation"
 const PerformancePanel = lazy(() => import("./components/PerformancePanel"));
 const BenchmarkChart = lazy(() => import("./components/BenchmarkChart"));
 const TaxPanel = lazy(() => import("./components/TaxPanel"));
+const StrategyLab = lazy(() => import("./components/StrategyLab"));
 const RiskPanel = lazy(() => import("./components/RiskPanel"));
 const MirrorPanel = lazy(() => import("./components/MirrorPanel"));
 const RealReturnPanel = lazy(() => import("./components/RealReturnPanel"));
@@ -49,6 +50,7 @@ const ConcentrationPanel = lazy(() => import("./components/ConcentrationPanel"))
 const TITLES = {
   home: "Home",
   portfolio: "Portfolio",
+  lab: "Strategy lab",
   alerts: "Alerts",
   accounts: "Accounts",
   activity: "Activity",
@@ -428,6 +430,12 @@ export default function App() {
                   <PortfolioAllocation refreshKey={refreshKey} />
                   <RecurringOrdersPanel refreshKey={refreshKey} />
                 </div>
+              </main>
+            )}
+
+            {!stock && activeTab === "lab" && (
+              <main id="main-content" tabIndex={-1} data-ring-parent className={PAGE_PADDING}>
+                <StrategyLab />
               </main>
             )}
 
