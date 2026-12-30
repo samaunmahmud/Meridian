@@ -598,7 +598,7 @@ export function createExchange(clock = Date.now) {
       notes.push(`${matched.missed} of your contributions are older than the price record for ${matched.symbol}, so the comparison leaves them out on both sides.`);
     }
     notes.push(
-      "This is a paper-trading account. The prices are real and the fills are modelled, so these " +
+      "This is a paper-trading account. The prices in this demo are made up and the fills are modelled, so these " +
       "figures measure the decisions, not money that was ever at risk."
     );
 

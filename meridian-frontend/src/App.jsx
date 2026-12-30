@@ -146,10 +146,13 @@ export default function App() {
   }, [checkSession]);
 
   function openDemo() {
-    startDemo().then((me) => {
-      setUnavailable(false);
-      setSession(me);
-    });
+    startDemo()
+      .then((me) => {
+        setUnavailable(false);
+        setSession(me);
+      })
+      // The demo is a separate download, so it can fail on its own.
+      .catch(() => setLinkNotice({ kind: "error", message: "Couldn't open the demo. Check your connection and try again." }));
   }
 
   // Opened from the "confirm your email" link.
@@ -328,6 +331,7 @@ export default function App() {
     return (
       <AuthPage
         notice={linkNotice}
+        onDemo={openDemo}
         onAuthenticated={(response) => setSession({ email: response.email, emailVerified: response.emailVerified })}
       />
     );
