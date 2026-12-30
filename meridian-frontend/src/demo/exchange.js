@@ -383,11 +383,15 @@ export function createExchange(clock = Date.now) {
                note: `${whole(look.unattributed)}% of the money is inside funds whose contents are not loaded, so this could be as much as ${ceiling}%.` };
     };
     const spreadCheck = () => {
+      // One decimal, as this check has always reported: the second place is meaningless on a
+      // figure whose range is often several whole companies wide.
+      const worst = round(look.holdsAtLeast, 1);
+      const best = round(look.holdsAtMost, 1);
       if (look.positions === 0) return { id: "SPREAD", verdict: "UNKNOWN", value: 0, limit: 5, symbol: null, note: "Nothing is held." };
-      if (look.holdsAtLeast >= 5) return { id: "SPREAD", verdict: "PASSED", value: look.holdsAtLeast, limit: 5, symbol: null, note: null };
-      if (look.holdsAtMost < 5) return { id: "SPREAD", verdict: "FAILED", value: look.holdsAtMost, limit: 5, symbol: null, note: null };
-      return { id: "SPREAD", verdict: "UNKNOWN", value: look.holdsAtLeast, limit: 5, symbol: null,
-               note: `Somewhere between ${look.holdsAtLeast} and ${look.holdsAtMost} companies, because the contents of a fund held are not loaded.` };
+      if (worst >= 5) return { id: "SPREAD", verdict: "PASSED", value: worst, limit: 5, symbol: null, note: null };
+      if (best < 5) return { id: "SPREAD", verdict: "FAILED", value: best, limit: 5, symbol: null, note: null };
+      return { id: "SPREAD", verdict: "UNKNOWN", value: worst, limit: 5, symbol: null,
+               note: `Somewhere between ${worst} and ${best} companies, because the contents of a fund held are not loaded.` };
     };
     return {
       dailyReturns: daily.length, daysNeeded: MIN_DAILY_RETURNS, volatility: enough ? round(yearly(mine) * 100) : null,

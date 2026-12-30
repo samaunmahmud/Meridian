@@ -361,8 +361,11 @@ public class RiskService {
             return new Check(CheckId.SPREAD, Verdict.UNKNOWN, BigDecimal.ZERO, MIN_EFFECTIVE_HOLDINGS, null,
                     "Nothing is held.");
         }
-        BigDecimal worst = look.holdsAtLeast();
-        BigDecimal best = look.holdsAtMost();
+        // One decimal, as this check has always reported and as the concentration panel prints:
+        // the second place is meaningless on a figure whose range is often several whole
+        // companies wide, and quoting it would read as precision that is not there.
+        BigDecimal worst = look.holdsAtLeast().setScale(1, RoundingMode.HALF_UP);
+        BigDecimal best = look.holdsAtMost().setScale(1, RoundingMode.HALF_UP);
         if (worst.compareTo(MIN_EFFECTIVE_HOLDINGS) >= 0) {
             return new Check(CheckId.SPREAD, Verdict.PASSED, worst, MIN_EFFECTIVE_HOLDINGS, null);
         }
