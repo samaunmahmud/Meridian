@@ -115,10 +115,10 @@ function OrderRow({ order: o, actions }) {
   const filled = o.status === "FILLED" && o.price != null;
   const amount = filled ? o.price * o.quantity : null;
   return (
-    <li className="flex items-center gap-3.5 py-3">
+    <li className="flex items-center gap-2.5 sm:gap-3.5 py-3">
       <TickerAvatar symbol={o.symbol} size={40} />
       <div className="flex-1 min-w-0">
-        <div className="text-[15px] font-semibold truncate">
+        <div className="text-[15px] font-semibold whitespace-nowrap">
           <span className={o.type === "BUY" ? "text-gain" : "text-loss"}>{o.type === "BUY" ? "Buy" : "Sell"}</span> {o.symbol}
         </div>
         <div className="text-[13px] text-muted">
@@ -154,7 +154,7 @@ function OrderRow({ order: o, actions }) {
           <div className={`text-[13px] ${o.realizedPnL >= 0 ? "text-gain" : "text-loss"}`}>P/L {signedPnl(o.realizedPnL)}</div>
         )}
       </div>
-      <div className="flex flex-wrap justify-end w-14 shrink-0">{actions(o)}</div>
+      <div className="flex flex-wrap justify-end w-7 sm:w-14 shrink-0">{actions(o)}</div>
     </li>
   );
 }

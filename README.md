@@ -32,10 +32,24 @@
 > [!NOTE]
 > **Complete, with occasional additions.** Meridian reached v1.0.0 in October 2026. Everything described here works and is tested; see [Project status](#project-status) for what was built, what has been added since and where it could go next.
 
+## Try it in a minute
+
+The browser demo is the whole app with a small exchange running inside the page. It needs [Node.js 22+](https://nodejs.org) and nothing else: no database, no API key, no sign-up.
+
+```sh
+git clone https://github.com/samaunmahmud/Meridian.git
+cd Meridian/meridian-frontend
+npm ci
+VITE_DEMO_ONLY=true npm run dev     # then open http://localhost:5173
+```
+
+Its prices are made up. To run the real backend with live prices, see [Getting started](#getting-started).
+
 ---
 
 ## Contents
 
+- [Try it in a minute](#try-it-in-a-minute)
 - [The problem](#the-problem)
 - [What Meridian does](#what-meridian-does)
 - [Results in numbers](#results-in-numbers)
@@ -108,10 +122,10 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 | 🇬🇧 **UK capital gains** | What your sales would mean for a UK tax return if they were real: each sale matched by HMRC's same-day, 30-day and average-cost rules, in pounds at the exchange rate of its own day, against the year's tax-free allowance. It warns you while buying a stock back would still change the result, and the working downloads as CSV. |
 | 🏁 **You vs the market** | Your time-weighted return next to any tracked ticker (SPY by default) over 1W / 1M / 3M / All. Deposits, withdrawals and currency moves don't count as gains. |
 | 🛡️ **Risk** | Volatility, deepest fall, Sharpe and Sortino ratios and beta, worked out from your recorded daily values and explained in plain words, with a chart of how far you have been below your high. Four checks look at how today's money is spread: largest holding, spread, crypto and commission. |
-| 📉 **On a bad day** | What the worst 2.5% of days cost: where they start (Value at Risk) and the average loss once you are in them (Expected Shortfall, the figure the Basel market-risk rules moved to). Both are shown measured and as a bell curve would have them, so the fat tail is a number rather than a warning. With over a year of history the figure is then walked forward against days it had not seen ([how it works](docs/tail-risk.md)) and put through three published tests: Kupiec's on how often it was wrong, Christoffersen's on whether the misses clustered, and Acerbi and Szekely's on whether they were as deep as claimed. |
-| 🪞 **How you trade** | Every paper platform reports the score and misses the behaviour. This reads your own trade log for the disposition effect: Odean's PGR/PLR ratio against the 1.51 he found across 10,000 real accounts, how long you hold winners against losers, what the winners you sold did next against the losers you kept, and how much your trading costs against sitting still. Every figure carries a significance test, a difference that could be chance says so, and a trader with no bias is told he has none. [docs/mirror.md](docs/mirror.md) |
-| 🎯 **Is that stop inside the noise?** | Meridian lets you set a stop and used to say nothing about whether the number you typed was sensible. A stop inside the range a share routinely covers is not protection — it is a near-certain exit at a time nothing has gone wrong. This gives two answers and shows both: the chance of ever touching that barrier under a driftless random walk (closed form, by the reflection principle, verified against a Monte Carlo written in C that converges on it from below) and how often a fall that far **actually happened** over every window in the share's own record. The record is the figure believed; a model well under it says the tails are doing the work. It refuses to say where a stop belongs — one that is often touched may be exactly right if being wrong early is what you are paying for. [docs/stop-distance.md](docs/stop-distance.md) |
-| 💷 **What your money earned** | A fund reports a time-weighted return, which strips out the effect of money arriving and leaving, because a manager cannot be judged on when their clients deposit. You are not a fund manager. This adds the money-weighted return (XIRR) — the rate your own capital actually compounded at — beside it, with the question each one answers printed underneath. It refuses to call the difference a score for your timing, because paying in regularly produces that difference by itself; instead it runs your exact payments, on your exact days, into the benchmark, which is the one comparison that holds the timing identical. No rate is invented where none exists, and what you made is reported either way. [docs/real-return.md](docs/real-return.md) |
+| 📉 **On a bad day** | What the worst 2.5% of days cost: where they start (Value at Risk) and the average loss beyond that (Expected Shortfall). Both are shown as measured and as a bell curve would have them. With over a year of history, three published tests check the figure against days it had not seen. [docs/tail-risk.md](docs/tail-risk.md) |
+| 🪞 **How you trade** | Reads your own trade log for habits: whether you sell winners sooner than losers (Odean's disposition ratio), how long you hold each, what happened after you sold, and what trading often costs you. Each comparison carries a significance test, and a difference that could be chance says so. [docs/mirror.md](docs/mirror.md) |
+| 🎯 **Is that stop inside the noise?** | How likely a share's ordinary movement is to hit your stop. It gives two answers: a random-walk formula, checked against a Monte Carlo simulation, and how often a fall that size happened in the share's own record. It doesn't say where a stop belongs. [docs/stop-distance.md](docs/stop-distance.md) |
+| 💷 **What your money earned** | The yearly rate your own money compounded at (XIRR), next to the time-weighted return a fund would report, with the question each one answers. It then puts the same payments, on the same days, into the benchmark, so the timing is identical and only the choices differ. [docs/real-return.md](docs/real-return.md) |
 | 🔍 **What do you actually own?** | Counting positions overstates how spread out a portfolio is: someone holding a broad index fund and the three shares they liked usually owns those three twice, once directly and once inside the fund. The holdings list cannot show it, and neither can the risk panel — that reads price histories, and two price series never reveal that one of them contains the other. This opens the funds up. The hard part is that published constituent lists stop at the top holdings, and quietly treating the rest as nothing reports a portfolio as **more** spread out than it is — the comforting error rather than the useful one. So nothing here is a single number: a company's share is a floor, and the effective number of holdings is an interval that collapses to a point only when every fund is fully known. The bound is tested by trying to break it, across fifty thousand random ways the unseen money could fall. A fund with nothing loaded is still known to be a fund, so an index tracker is never reported as one enormous company. [docs/what-do-you-actually-own.md](docs/what-do-you-actually-own.md) |
 | 🧪 **Strategy lab** | Try fifty trading rules on any price history and the best one looks good, including on prices with nothing in them. Most backtesting tools stop at the winner; this one asks whether luck would have found it too. It shuffles the days, runs the whole search again 499 times and counts how often chance does as well, works out the published probability of backtest overfitting over 12,870 splits of the history, and follows an early winner through days it had not seen. It opens on a made-up market with no pattern in it, takes a share or your own CSV, charges commission on every trade, raises the bar each time you search the same prices again, and refuses to judge fewer than 480 days. On 400 patternless markets the best rule made money in 362 of them, and the lab was fooled by 22, which is the 5% it promises. [docs/strategy-lab.md](docs/strategy-lab.md) |
 | ⚖️ **Target allocation** | Set what share of the portfolio each stock should be. Meridian shows the drift and the trades that bring it back, each opening the trade form already filled in. |
@@ -243,7 +257,7 @@ cd Meridian
 cp meridian-backend/.env.example meridian-backend/.env
 ```
 
-Fill in `JWT_SECRET` (at least 32 random characters: `openssl rand -base64 48`) and `ALPHA_VANTAGE_API_KEY`, or set `MARKETDATA_PROVIDER=finnhub` and `FINNHUB_API_KEY`.
+The database passwords in that file work as they are for local use. Fill in `JWT_SECRET` (at least 32 random characters: `openssl rand -base64 48`) and `ALPHA_VANTAGE_API_KEY`, or set `MARKETDATA_PROVIDER=finnhub` and `FINNHUB_API_KEY`.
 
 ### 2. Run it
 
@@ -260,13 +274,13 @@ npm install     # an npm warning about fsevents' install script is harmless
 npm run dev
 ```
 
-Then sign up on the login page. In development the frontend calls `http://localhost:8080/api` unless `VITE_API_BASE` is set. With `MAIL_HOST` empty, password-reset and verification emails are only printed in the backend log, so copy the link from there.
+Then sign up on the login page, or press **Try the demo** there. Without a working price key the app still runs, but no share has a price, so orders are refused. In development the frontend calls `http://localhost:8080/api` unless `VITE_API_BASE` is set. With `MAIL_HOST` empty, password-reset and verification emails are only printed in the backend log, so copy the link from there.
 
 ## Deploying with Docker
 
 ```sh
 cp .env.example .env
-# set MYSQL_ROOT_PASSWORD, MYSQL_PASSWORD, JWT_SECRET (and the price key, MAIL_*, PUBLIC_URL)
+# set MYSQL_ROOT_PASSWORD, MYSQL_PASSWORD, JWT_SECRET and a price key (MAIL_* and PUBLIC_URL for a real site)
 docker compose up -d --build
 ```
 
@@ -557,7 +571,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 - **One interface for phone and desktop:** dark and light themes tested for contrast, a phone layout with a trade sheet, and day-grouped history.
 - **Ready to run:** Docker Compose with nginx, health checks, backups and restore, nightly history thinning and CI on every push.
 
-### By the numbers
+### By the numbers, at v1.0.0
 
 | | |
 |---|---|

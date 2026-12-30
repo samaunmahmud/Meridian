@@ -5,7 +5,7 @@ export default function DemoButton({ onClick }) {
       <button
         type="button"
         onClick={onClick}
-        className="w-full h-[52px] rounded-full bg-[#ffd166] text-[#0a0d2e] text-base font-semibold hover:brightness-105 active:scale-[0.99] transition-all"
+        className="w-full h-[52px] rounded-full bg-accent-dim text-accent text-base font-semibold hover:brightness-95 active:scale-[0.99] transition-all"
       >
         Try the demo
       </button>

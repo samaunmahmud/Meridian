@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 // `npm test` runs from the meridian-frontend folder.
@@ -60,4 +60,17 @@ describe.each(Object.entries(THEMES))("%s theme colours", (_name, t) => {
     expect(ratio(t.control, t.surface)).toBeGreaterThanOrEqual(3);
     expect(ratio(t.control, t["surface-2"])).toBeGreaterThanOrEqual(3);
   });
+});
+
+// The checks above only cover the tokens. Raw white or black tints bypass them, and one that looks fine on
+// the dark theme can vanish on the light one: bars drawn in white/50 were invisible on a white card.
+// These files draw on a surface that is the same colour in both themes, so there a raw tint is safe.
+const FIXED_SURFACES = ["BalanceHero.jsx", "Modal.jsx", "ToastContainer.jsx"];
+
+it("panels colour themselves with theme tokens, not raw white or black", () => {
+  const folder = resolve(process.cwd(), "src/components");
+  const raw = readdirSync(folder)
+    .filter((f) => f.endsWith(".jsx") && !f.includes(".test.") && !FIXED_SURFACES.includes(f))
+    .filter((f) => /\b(bg|text|border|divide)-(white|black)\b/.test(readFileSync(resolve(folder, f), "utf8")));
+  expect(raw).toEqual([]);
 });
