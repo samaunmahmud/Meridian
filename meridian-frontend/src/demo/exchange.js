@@ -370,11 +370,17 @@ export function createExchange(clock = Date.now) {
                  note: "Every holding is a fund whose contents are not loaded, so there is nothing to look through." };
       }
       const top = look.exposures[0];
-      const ceiling = round(top.share + look.unattributed);
-      if (top.share > 25) return { id: "LARGEST_HOLDING", verdict: "FAILED", value: top.share, limit: 25, symbol: top.symbol, note: null };
-      if (ceiling <= 25) return { id: "LARGEST_HOLDING", verdict: "PASSED", value: top.share, limit: 25, symbol: top.symbol, note: null };
-      return { id: "LARGEST_HOLDING", verdict: "UNKNOWN", value: top.share, limit: 25, symbol: top.symbol,
-               note: `${look.unattributed}% of the money is inside funds whose contents are not loaded, so this could be as much as ${ceiling}%.` };
+      // The look-through measures shares of the invested money, leaving cash out on purpose. This
+      // check has always measured against the whole portfolio and its 25% limit is calibrated to
+      // that, so the shares are restated before they meet the limit. Otherwise the change would
+      // quietly move the line as well, and fail someone whose only change was holding more cash.
+      const whole = (share) => (totalValue > 0 && look.invested > 0 ? round((share * look.invested) / totalValue) : share);
+      const floor = whole(top.share);
+      const ceiling = round(floor + whole(look.unattributed));
+      if (floor > 25) return { id: "LARGEST_HOLDING", verdict: "FAILED", value: floor, limit: 25, symbol: top.symbol, note: null };
+      if (ceiling <= 25) return { id: "LARGEST_HOLDING", verdict: "PASSED", value: floor, limit: 25, symbol: top.symbol, note: null };
+      return { id: "LARGEST_HOLDING", verdict: "UNKNOWN", value: floor, limit: 25, symbol: top.symbol,
+               note: `${whole(look.unattributed)}% of the money is inside funds whose contents are not loaded, so this could be as much as ${ceiling}%.` };
     };
     const spreadCheck = () => {
       if (look.positions === 0) return { id: "SPREAD", verdict: "UNKNOWN", value: 0, limit: 5, symbol: null, note: "Nothing is held." };

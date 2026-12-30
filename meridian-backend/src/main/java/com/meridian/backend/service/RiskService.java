@@ -321,8 +321,14 @@ public class RiskService {
                     "Every holding is a fund whose contents are not loaded, so there is nothing to look through.");
         }
         ConcentrationResponse.Exposure biggest = look.exposures().get(0);
-        BigDecimal floor = biggest.share();
-        BigDecimal ceiling = floor.add(look.unattributed());
+        // The look-through measures shares of the invested money, deliberately leaving cash out:
+        // cash is not a bet on anything and counting it would flatter every weight. This check
+        // has always measured against the whole portfolio, cash included, and its 25% limit is
+        // calibrated to that. Rescaling keeps the denominator where it was, so this change does
+        // one thing -- count companies instead of positions -- rather than quietly also moving
+        // the line, which would fail people whose only change was holding more cash.
+        BigDecimal floor = ofWholePortfolio(biggest.share(), look, valuation);
+        BigDecimal ceiling = floor.add(ofWholePortfolio(look.unattributed(), look, valuation));
         if (floor.compareTo(MAX_SINGLE_HOLDING) > 0) {
             return new Check(CheckId.LARGEST_HOLDING, Verdict.FAILED, floor, MAX_SINGLE_HOLDING, biggest.symbol());
         }
@@ -332,6 +338,16 @@ public class RiskService {
         return new Check(CheckId.LARGEST_HOLDING, Verdict.UNKNOWN, floor, MAX_SINGLE_HOLDING, biggest.symbol(),
                 look.unattributed().toPlainString() + "% of the money is inside funds whose contents are not "
                         + "loaded, so this could be as much as " + ceiling.toPlainString() + "%.");
+    }
+
+    /** A share of the invested money, restated as a share of the whole portfolio. */
+    private static BigDecimal ofWholePortfolio(BigDecimal share, ConcentrationResponse look,
+                                               PortfolioResponse valuation) {
+        BigDecimal total = valuation.totalValue();
+        if (total.signum() <= 0 || look.invested().signum() <= 0) {
+            return share;
+        }
+        return share.multiply(look.invested()).divide(total, 2, RoundingMode.HALF_UP);
     }
 
     /**
