@@ -350,10 +350,49 @@ export function createExchange(clock = Date.now) {
     const tail = tailFigures(mine);
 
     const { holdings, totalValue, amountPutIn } = portfolio();
-    const atMost = (id, value, limit, of = null) => ({ id, passed: value <= limit, value: round(value), limit, symbol: of });
+    const atMost = (id, value, limit, of = null) => ({
+      id, verdict: value <= limit ? "PASSED" : "FAILED", value: round(value), limit, symbol: of, note: null,
+    });
     const invested = total(holdings, (h) => h.marketValue);
-    const spread = round(1 / total(holdings, (h) => (h.marketValue / invested) ** 2), 1);
     const crypto = total(holdings.filter((h) => ticker(h.symbol).assetType === "CRYPTO"), (h) => h.marketValue);
+
+    // Both concentration checks read through the funds held, exactly as the server does. Counting
+    // an index fund as one position told the holder that the most diversified thing they owned was
+    // their biggest concentration risk, and that their money was spread across fewer companies than
+    // it was -- wrong in opposite directions in the same panel. Where a fund's contents are not
+    // loaded the answer is a range, and a check whose range straddles its limit says so.
+    const look = concentration();
+    const largestCompany = () => {
+      if (look.exposures.length === 0) {
+        const biggest = [...holdings].sort((a, b) => b.marketValue - a.marketValue)[0];
+        return { id: "LARGEST_HOLDING", verdict: "UNKNOWN", value: round((biggest.marketValue / totalValue) * 100),
+                 limit: 25, symbol: biggest.symbol,
+                 note: "Every holding is a fund whose contents are not loaded, so there is nothing to look through." };
+      }
+      const top = look.exposures[0];
+      // The look-through measures shares of the invested money, leaving cash out on purpose. This
+      // check has always measured against the whole portfolio and its 25% limit is calibrated to
+      // that, so the shares are restated before they meet the limit. Otherwise the change would
+      // quietly move the line as well, and fail someone whose only change was holding more cash.
+      const whole = (share) => (totalValue > 0 && look.invested > 0 ? round((share * look.invested) / totalValue) : share);
+      const floor = whole(top.share);
+      const ceiling = round(floor + whole(look.unattributed));
+      if (floor > 25) return { id: "LARGEST_HOLDING", verdict: "FAILED", value: floor, limit: 25, symbol: top.symbol, note: null };
+      if (ceiling <= 25) return { id: "LARGEST_HOLDING", verdict: "PASSED", value: floor, limit: 25, symbol: top.symbol, note: null };
+      return { id: "LARGEST_HOLDING", verdict: "UNKNOWN", value: floor, limit: 25, symbol: top.symbol,
+               note: `${whole(look.unattributed)}% of the money is inside funds whose contents are not loaded, so this could be as much as ${ceiling}%.` };
+    };
+    const spreadCheck = () => {
+      // One decimal, as this check has always reported: the second place is meaningless on a
+      // figure whose range is often several whole companies wide.
+      const worst = round(look.holdsAtLeast, 1);
+      const best = round(look.holdsAtMost, 1);
+      if (look.positions === 0) return { id: "SPREAD", verdict: "UNKNOWN", value: 0, limit: 5, symbol: null, note: "Nothing is held." };
+      if (worst >= 5) return { id: "SPREAD", verdict: "PASSED", value: worst, limit: 5, symbol: null, note: null };
+      if (best < 5) return { id: "SPREAD", verdict: "FAILED", value: best, limit: 5, symbol: null, note: null };
+      return { id: "SPREAD", verdict: "UNKNOWN", value: worst, limit: 5, symbol: null,
+               note: `Somewhere between ${worst} and ${best} companies, because the contents of a fund held are not loaded.` };
+    };
     return {
       dailyReturns: daily.length, daysNeeded: MIN_DAILY_RETURNS, volatility: enough ? round(yearly(mine) * 100) : null,
       sharpe: ratio(yearly(mine)), sortino: ratio(downside), riskFreeRate: RISK_FREE_PERCENT,
@@ -365,8 +404,8 @@ export function createExchange(clock = Date.now) {
       tail,
       spread: holdingSpread(holdings, invested),
       checks: holdings.length === 0 ? [] : [
-        atMost("LARGEST_HOLDING", (holdings[0].marketValue / totalValue) * 100, 25, holdings[0].symbol),
-        { id: "SPREAD", passed: spread >= 5, value: spread, limit: 5, symbol: null },
+        largestCompany(),
+        spreadCheck(),
         atMost("CRYPTO", (crypto / totalValue) * 100, 20),
         atMost("FEES", (total(orders, (o) => o.feeAmount ?? 0) / amountPutIn) * 100, 1),
       ],

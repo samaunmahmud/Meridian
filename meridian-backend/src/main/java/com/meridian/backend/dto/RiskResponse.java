@@ -107,9 +107,35 @@ public record RiskResponse(
     public enum CheckId { LARGEST_HOLDING, SPREAD, CRYPTO, FEES }
 
     /**
-     * @param passed false when `value` is past `limit`
-     * @param symbol the holding a check is about, or null
+     * How a check came out.
+     *
+     * <p>Three states rather than two, because some of these cannot always be answered. A check
+     * about how concentrated the money is has to look through any fund held, and a fund whose
+     * constituents nobody has loaded is money the check cannot see into. Calling that a pass is
+     * the comforting lie and calling it a failure is the alarming one; both claim to know
+     * something. {@code UNKNOWN} says what is true, and the panel tells the reader what would
+     * settle it.
      */
-    public record Check(CheckId id, boolean passed, BigDecimal value, BigDecimal limit, String symbol) {
+    public enum Verdict { PASSED, FAILED, UNKNOWN }
+
+    /**
+     * @param verdict how it came out; see {@link Verdict}
+     * @param value   what was measured. For a check that sees through funds this is a floor: the
+     *                true figure is at least this.
+     * @param limit   the line it is judged against
+     * @param symbol  the holding a check is about, or null
+     * @param note    why a check could not be answered, or null when it could
+     */
+    public record Check(CheckId id, Verdict verdict, BigDecimal value, BigDecimal limit, String symbol,
+                        String note) {
+
+        public Check(CheckId id, Verdict verdict, BigDecimal value, BigDecimal limit, String symbol) {
+            this(id, verdict, value, limit, symbol, null);
+        }
+
+        /** Kept so that anything reading the old shape still works; a verdict of UNKNOWN is not a pass. */
+        public boolean passed() {
+            return verdict == Verdict.PASSED;
+        }
     }
 }
