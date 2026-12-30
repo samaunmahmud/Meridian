@@ -146,13 +146,17 @@ function betaStory(benchmark) {
 // Each check in words: what was found, then what the limit is.
 const CHECKS = {
   LARGEST_HOLDING: {
-    title: "Largest holding",
-    text: (c) => `${c.symbol} is ${pct(c.value)} of your portfolio. Over ${c.limit}%, one bad day for it is a bad day for you.`,
+    title: "Largest company",
+    // "At least", because a fund whose contents are not loaded could hold more of the same company.
+    text: (c) =>
+      `${c.symbol} is at least ${pct(c.value)} of your money, counting what you hold through funds. `
+      + `Over ${c.limit}%, one bad day for it is a bad day for you.`,
   },
   SPREAD: {
     title: "Spread",
     text: (c) =>
-      `Your money is spread like ${c.value} equal holdings; ${c.limit} or more is steadier. An index fund counts as one here, though it holds many companies.`,
+      `Your money behaves like ${c.value} separate companies, once the funds you hold are opened up; `
+      + `${c.limit} or more is steadier.`,
   },
   CRYPTO: {
     title: "Crypto",
@@ -165,24 +169,33 @@ const CHECKS = {
 };
 
 // Green and red are kept for gains and losses, so a check uses the accent colour to stand out.
+// A check can also come back unanswerable, when the contents of a fund held are not loaded. That is
+// shown as its own thing: calling it a pass would be the comforting lie and a failure the alarming
+// one, and both claim to know something nobody here knows.
+const VERDICTS = {
+  PASSED: { label: "Fine", icon: "check", tone: "bg-panel-2 text-muted", word: "text-muted" },
+  FAILED: { label: "Worth a look", icon: "info", tone: "bg-accent-dim text-accent", word: "text-accent" },
+  UNKNOWN: { label: "Can't tell yet", icon: "info", tone: "bg-panel-2 text-muted", word: "text-muted" },
+};
+
 function CheckRow({ check, onSelect }) {
   const words = CHECKS[check.id];
   if (!words) return null; // a check this version of the page doesn't know
+  // Older replies carried a boolean and no verdict; treat those as before.
+  const verdict = VERDICTS[check.verdict] ?? (check.passed ? VERDICTS.PASSED : VERDICTS.FAILED);
+  const unresolved = check.verdict === "UNKNOWN";
   return (
     <li className="flex gap-3 py-3">
-      <span
-        aria-hidden="true"
-        className={`shrink-0 grid place-items-center w-7 h-7 rounded-full ${check.passed ? "bg-panel-2 text-muted" : "bg-accent-dim text-accent"}`}
-      >
-        <Icon name={check.passed ? "check" : "info"} size={14} strokeWidth={2.2} />
+      <span aria-hidden="true" className={`shrink-0 grid place-items-center w-7 h-7 rounded-full ${verdict.tone}`}>
+        <Icon name={verdict.icon} size={14} strokeWidth={2.2} />
       </span>
       <div className="min-w-0">
         <div className="text-sm font-semibold">
           {words.title}
-          <span className={`ml-2 text-xs font-medium ${check.passed ? "text-muted" : "text-accent"}`}>{check.passed ? "Fine" : "Worth a look"}</span>
+          <span className={`ml-2 text-xs font-medium ${verdict.word}`}>{verdict.label}</span>
         </div>
-        <p className="text-xs text-muted mt-0.5">{words.text(check)}</p>
-        {!check.passed && check.symbol && onSelect && (
+        <p className="text-xs text-muted mt-0.5">{unresolved && check.note ? check.note : words.text(check)}</p>
+        {check.verdict === "FAILED" && check.symbol && onSelect && (
           <button type="button" onClick={() => onSelect({ symbol: check.symbol })} className="text-xs font-semibold text-accent mt-1 hover:underline">
             Open {check.symbol}
           </button>

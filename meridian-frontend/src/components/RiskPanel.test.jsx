@@ -38,10 +38,10 @@ const DATA = {
     backtestDaysNeeded: 310,
   },
   checks: [
-    { id: "LARGEST_HOLDING", passed: false, value: 41.2, limit: 25, symbol: "NVDA" },
-    { id: "SPREAD", passed: false, value: 2.4, limit: 5, symbol: null },
-    { id: "CRYPTO", passed: true, value: 6, limit: 20, symbol: null },
-    { id: "FEES", passed: true, value: 0.13, limit: 1, symbol: null },
+    { id: "LARGEST_HOLDING", verdict: "FAILED", value: 41.2, limit: 25, symbol: "NVDA", note: null },
+    { id: "SPREAD", verdict: "FAILED", value: 2.4, limit: 5, symbol: null, note: null },
+    { id: "CRYPTO", verdict: "PASSED", value: 6, limit: 20, symbol: null, note: null },
+    { id: "FEES", verdict: "PASSED", value: 0.13, limit: 1, symbol: null, note: null },
   ],
 };
 
@@ -72,12 +72,44 @@ describe("RiskPanel", () => {
     const onSelect = vi.fn();
     render(<RiskPanel refreshKey={0} symbol="SPY" onSelect={onSelect} />);
 
-    expect(await screen.findByText(/NVDA is 41.20% of your portfolio/)).toBeInTheDocument();
+    expect(await screen.findByText(/NVDA is at least 41.20% of your money/)).toBeInTheDocument();
     expect(screen.getAllByText("Worth a look")).toHaveLength(2);
     expect(screen.getAllByText("Fine")).toHaveLength(2);
 
     await userEvent.click(screen.getByRole("button", { name: "Open NVDA" }));
     expect(onSelect).toHaveBeenCalledWith({ symbol: "NVDA" });
+  });
+
+  it("says a concentration check cannot be answered rather than guessing", async () => {
+    getRisk.mockResolvedValue({
+      ...DATA,
+      checks: [
+        { id: "LARGEST_HOLDING", verdict: "UNKNOWN", value: 12.5, limit: 25, symbol: "SPY",
+          note: "26.02% of the money is inside funds whose contents are not loaded, so this could be as much as 38.52%." },
+        { id: "SPREAD", verdict: "UNKNOWN", value: 2.96, limit: 5, symbol: null,
+          note: "Somewhere between 2.96 and 7.08 companies, because the contents of a fund held are not loaded." },
+      ],
+    });
+    render(<RiskPanel refreshKey={0} symbol="SPY" />);
+
+    expect(await screen.findAllByText("Can't tell yet")).toHaveLength(2);
+    // The reason replaces the sentence, so the panel never states a figure it cannot stand behind.
+    expect(screen.getByText(/could be as much as 38.52%/)).toBeInTheDocument();
+    expect(screen.getByText(/Somewhere between 2.96 and 7.08 companies/)).toBeInTheDocument();
+    expect(screen.queryByText("Fine")).toBeNull();
+    expect(screen.queryByText("Worth a look")).toBeNull();
+    // An unanswered check offers no "open the stock" shortcut: there is nothing to act on yet.
+    expect(screen.queryByRole("button", { name: "Open SPY" })).toBeNull();
+  });
+
+  it("still reads an older reply that carried a boolean and no verdict", async () => {
+    getRisk.mockResolvedValue({
+      ...DATA,
+      checks: [{ id: "CRYPTO", passed: false, value: 44, limit: 20, symbol: null }],
+    });
+    render(<RiskPanel refreshKey={0} symbol="SPY" />);
+
+    expect(await screen.findByText("Worth a look")).toBeInTheDocument();
   });
 
   it("says how many days are missing instead of showing figures from too few", async () => {

@@ -6,6 +6,8 @@ import com.meridian.backend.dto.RiskResponse;
 import com.meridian.backend.dto.RiskResponse.Benchmark;
 import com.meridian.backend.dto.RiskResponse.Check;
 import com.meridian.backend.dto.RiskResponse.CheckId;
+import com.meridian.backend.dto.RiskResponse.Verdict;
+import com.meridian.backend.dto.ConcentrationResponse;
 import com.meridian.backend.dto.RiskResponse.Drawdown;
 import com.meridian.backend.dto.RiskResponse.Estimate;
 import com.meridian.backend.dto.RiskResponse.Point;
@@ -67,6 +69,7 @@ public class RiskService {
     private static final BigDecimal HUNDRED = new BigDecimal("100");
 
     private final BenchmarkService benchmarkService;
+    private final ConcentrationService concentrationService;
     private final PortfolioService portfolioService;
     private final PortfolioRepository portfolioRepository;
     private final TickerRepository tickerRepository;
@@ -80,8 +83,10 @@ public class RiskService {
                        PortfolioRepository portfolioRepository, TickerRepository tickerRepository,
                        PriceHistoryRepository priceHistoryRepository,
                        OrderRepository orderRepository, MarketCalendar marketCalendar, Clock clock,
+                       ConcentrationService concentrationService,
                        @Value("${risk.free-rate-percent:0}") BigDecimal riskFreePercent) {
         this.benchmarkService = benchmarkService;
+        this.concentrationService = concentrationService;
         this.portfolioService = portfolioService;
         this.portfolioRepository = portfolioRepository;
         this.tickerRepository = tickerRepository;
@@ -280,12 +285,13 @@ public class RiskService {
         if (held.isEmpty()) return List.of();
         List<Check> checks = new ArrayList<>();
 
-        HoldingResponse largest = held.stream().max(Comparator.comparing(HoldingResponse::marketValue)).orElseThrow();
-        checks.add(atMost(CheckId.LARGEST_HOLDING, share(largest.marketValue(), valuation.totalValue()), MAX_SINGLE_HOLDING, largest.symbol()));
-
-        BigDecimal effective = BigDecimal.valueOf(RiskMath.effectiveHoldings(
-                held.stream().mapToDouble(h -> h.marketValue().doubleValue()).toArray())).setScale(1, RoundingMode.HALF_UP);
-        checks.add(new Check(CheckId.SPREAD, effective.compareTo(MIN_EFFECTIVE_HOLDINGS) >= 0, effective, MIN_EFFECTIVE_HOLDINGS, null));
+        // Both of these are about how concentrated the money is, so both have to look through any
+        // fund held. Counting an index fund as one position told a holder that the most diversified
+        // thing they owned was their biggest concentration risk, and that their money was spread
+        // across fewer companies than it really was -- wrong in opposite directions in the same panel.
+        ConcentrationResponse look = concentrationService.look(user);
+        checks.add(largestCompany(held, valuation, look));
+        checks.add(spread(held, look));
 
         BigDecimal crypto = held.stream().filter(h -> isCrypto(h.symbol())).map(HoldingResponse::marketValue)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -294,6 +300,62 @@ public class RiskService {
         BigDecimal putIn = benchmarkService.amountPutIn(user);
         if (putIn.signum() > 0) checks.add(atMost(CheckId.FEES, share(feesPaid(user), putIn), MAX_FEES, null));
         return checks;
+    }
+
+    /**
+     * The largest single company, once funds are opened up.
+     *
+     * <p>The share is a floor: money inside a fund nobody has loaded constituents for could hold
+     * more of the same company. So a floor past the limit is a real failure, and a floor under it
+     * is only a pass when even the unseen money landing entirely on that company would keep it
+     * under. Between the two there is no answer, and the check says so.
+     */
+    private Check largestCompany(List<HoldingResponse> held, PortfolioResponse valuation,
+                                 ConcentrationResponse look) {
+        if (look.exposures().isEmpty()) {
+            // Nothing could be seen through at all -- every holding is a fund with no constituents.
+            HoldingResponse largest = held.stream().max(Comparator.comparing(HoldingResponse::marketValue))
+                    .orElseThrow();
+            return new Check(CheckId.LARGEST_HOLDING, Verdict.UNKNOWN,
+                    share(largest.marketValue(), valuation.totalValue()), MAX_SINGLE_HOLDING, largest.symbol(),
+                    "Every holding is a fund whose contents are not loaded, so there is nothing to look through.");
+        }
+        ConcentrationResponse.Exposure biggest = look.exposures().get(0);
+        BigDecimal floor = biggest.share();
+        BigDecimal ceiling = floor.add(look.unattributed());
+        if (floor.compareTo(MAX_SINGLE_HOLDING) > 0) {
+            return new Check(CheckId.LARGEST_HOLDING, Verdict.FAILED, floor, MAX_SINGLE_HOLDING, biggest.symbol());
+        }
+        if (ceiling.compareTo(MAX_SINGLE_HOLDING) <= 0) {
+            return new Check(CheckId.LARGEST_HOLDING, Verdict.PASSED, floor, MAX_SINGLE_HOLDING, biggest.symbol());
+        }
+        return new Check(CheckId.LARGEST_HOLDING, Verdict.UNKNOWN, floor, MAX_SINGLE_HOLDING, biggest.symbol(),
+                look.unattributed().toPlainString() + "% of the money is inside funds whose contents are not "
+                        + "loaded, so this could be as much as " + ceiling.toPlainString() + "%.");
+    }
+
+    /**
+     * How many separate companies the money behaves like, as an interval.
+     *
+     * <p>A pass needs the worst case to clear the limit and a failure needs the best case to miss
+     * it; an interval straddling the limit is an honest "cannot tell".
+     */
+    private Check spread(List<HoldingResponse> held, ConcentrationResponse look) {
+        if (look.positions() == 0) {
+            return new Check(CheckId.SPREAD, Verdict.UNKNOWN, BigDecimal.ZERO, MIN_EFFECTIVE_HOLDINGS, null,
+                    "Nothing is held.");
+        }
+        BigDecimal worst = look.holdsAtLeast();
+        BigDecimal best = look.holdsAtMost();
+        if (worst.compareTo(MIN_EFFECTIVE_HOLDINGS) >= 0) {
+            return new Check(CheckId.SPREAD, Verdict.PASSED, worst, MIN_EFFECTIVE_HOLDINGS, null);
+        }
+        if (best.compareTo(MIN_EFFECTIVE_HOLDINGS) < 0) {
+            return new Check(CheckId.SPREAD, Verdict.FAILED, best, MIN_EFFECTIVE_HOLDINGS, null);
+        }
+        return new Check(CheckId.SPREAD, Verdict.UNKNOWN, worst, MIN_EFFECTIVE_HOLDINGS, null,
+                "Somewhere between " + worst.toPlainString() + " and " + best.toPlainString()
+                        + " companies, because the contents of a fund held are not loaded.");
     }
 
     private boolean isCrypto(String symbol) {
@@ -307,7 +369,7 @@ public class RiskService {
     }
 
     private static Check atMost(CheckId id, BigDecimal value, BigDecimal limit, String symbol) {
-        return new Check(id, value.compareTo(limit) <= 0, value, limit, symbol);
+        return new Check(id, value.compareTo(limit) <= 0 ? Verdict.PASSED : Verdict.FAILED, value, limit, symbol);
     }
 
     private static BigDecimal share(BigDecimal part, BigDecimal total) {
