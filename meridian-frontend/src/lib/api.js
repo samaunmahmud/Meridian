@@ -307,6 +307,16 @@ export function getConcentration() {
 }
 
 /**
+ * What the cash is really worth once settlement is taken into account: { asOf, currencies: [{ currency, settled,
+ * unsettled, total }], pending: [{ orderId, symbol, amount, currency, tradeDate, settlementDate, daysAway }],
+ * violations: [{ sellOrderId, buyOrderId, symbol, currency, tradeDate, fundsSettleOn, unsettledUsed, withinYear }],
+ * violationsInYear, restrictedUntil }. Read-only: nothing here holds an order up.
+ */
+export function getSettlement() {
+  return apiFetch("/portfolio/settlement");
+}
+
+/**
  * Tries every setting of the chosen ideas on one price history and says whether the best was luck.
  *
  * `search` is { symbol } or { prices: [{ date, close }] } or { seed }, with { families, costBps, searches }. The answer's

@@ -127,6 +127,7 @@ The load numbers come from one 8-core Mac running the load generator, the backen
 | 🎯 **Is that stop inside the noise?** | How likely a share's ordinary movement is to hit your stop. It gives two answers: a random-walk formula, checked against a Monte Carlo simulation, and how often a fall that size happened in the share's own record. It doesn't say where a stop belongs. [docs/stop-distance.md](docs/stop-distance.md) |
 | 💷 **What your money earned** | The yearly rate your own money compounded at (XIRR), next to the time-weighted return a fund would report, with the question each one answers. It then puts the same payments, on the same days, into the benchmark, so the timing is identical and only the choices differ. [docs/real-return.md](docs/real-return.md) |
 | 🔍 **What do you actually own?** | Counting positions overstates how spread out a portfolio is: someone holding a broad index fund and the three shares they liked usually owns those three twice, once directly and once inside the fund. The holdings list cannot show it, and neither can the risk panel — that reads price histories, and two price series never reveal that one of them contains the other. This opens the funds up. The hard part is that published constituent lists stop at the top holdings, and quietly treating the rest as nothing reports a portfolio as **more** spread out than it is — the comforting error rather than the useful one. So nothing here is a single number: a company's share is a floor, and the effective number of holdings is an interval that collapses to a point only when every fund is fully known. The bound is tested by trying to break it, across fifty thousand random ways the unseen money could fall. A fund with nothing loaded is still known to be a fund, so an index tracker is never reported as one enormous company. [docs/what-do-you-actually-own.md](docs/what-do-you-actually-own.md) |
+| 🧾 **Settlement** | A sale's money arrives the day after the trade, not on the fill. Meridian shows how much of your cash has actually settled, what is still on its way and when each piece lands — and flags the trades where a real cash account would have recorded a good faith violation for selling something bought with money that had not arrived. US equities moved to T+1 in May 2024; the UK, the EU and Switzerland follow on 11 October 2027, and both cycles are modelled by trade date. |
 | 🧪 **Strategy lab** | Try fifty trading rules on any price history and the best one looks good, including on prices with nothing in them. Most backtesting tools stop at the winner; this one asks whether luck would have found it too. It shuffles the days, runs the whole search again 499 times and counts how often chance does as well, works out the published probability of backtest overfitting over 12,870 splits of the history, and follows an early winner through days it had not seen. It opens on a made-up market with no pattern in it, takes a share or your own CSV, charges commission on every trade, raises the bar each time you search the same prices again, and refuses to judge fewer than 480 days. On 400 patternless markets the best rule made money in 362 of them, and the lab was fooled by 22, which is the 5% it promises. [docs/strategy-lab.md](docs/strategy-lab.md) |
 | ⚖️ **Target allocation** | Set what share of the portfolio each stock should be. Meridian shows the drift and the trades that bring it back, each opening the trade form already filled in. |
 | 📝 **Notes and target prices** | Why you're watching a stock and the price you'd buy at. The watchlist shows how far each stock is from your target, and a price alert can tell you when it gets there. |
@@ -213,6 +214,7 @@ A paper-trading app is still a ledger, and a race in money code doesn't crash; i
 - **Reservations, not hopes.** A pending limit buy holds its money and commission; a queued market buy holds the last price plus a 10% cushion and is rejected (never overdrawn) if the stock opens beyond it.
 - **Metrics an operator can act on.** Every order is counted by what happened to it — filled, pending, or refused for want of funds, shares, a fresh price or a working provider — and timed, with p50, p95 and p99 on the scrape. Alongside them: orders waiting to fill, what market orders paid in spread and impact, how much of the price provider's daily allowance is left, and how many browsers are connected. They are on `/actuator/prometheus`, which answers 404 unless the request carries `METRICS_TOKEN`.
 - **How spread out the holdings really are.** Counting holdings, even by weight, cannot tell five bets from one bet in five sets of clothes. From the daily closes already on file, Meridian works out each holding's volatility, the correlation between every pair, and the portfolio's volatility from the weights and covariances — and reports the **diversification ratio** and the **number of independent bets** the holdings amount to. Holdings that cancel each other out are called a hedge rather than perfect diversification, and anything left out for want of price history is named.
+- **Settlement, read honestly.** Meridian pays out instantly, so the settlement report replays the trade history as a cash brokerage account would and says what has actually settled. The split is built from the same transaction rows the balance is, so settled plus unsettled always comes back to the cash the account holds ([docs/settlement.md](docs/settlement.md)).
 - **No trading on old prices.** Market orders, recurring buys and conversions refuse to run on a stale price or exchange rate (HTTP 503 with the reason).
 - **Execution costs modelled from published work, and checked against an independent implementation.** The spread estimator is Corwin and Schultz (2012) and the volatility that feeds the impact model is what is left in the same high-low ranges once the spread is out of them. Both are checked against `financetoolkit`, a Python package generated from the papers, on a series with overnight gaps: they agree to six figures. [Eight shared examples](meridian-backend/src/test/resources/execution-cost-examples.json) are run by the Java tests and by the browser demo's own copy of the model, so the two cannot drift apart.
 
@@ -432,6 +434,7 @@ Every endpoint except sign-up, login, password reset and health needs the sessio
 | `GET` | `/api/portfolio/benchmark?symbol=SPY&range=1M` | Your time-weighted return against a ticker |
 | `GET` | `/api/portfolio/risk?symbol=SPY&range=ALL` | Volatility, drawdown, Sharpe, Sortino, beta against a ticker (optional), what the worst 2.5% of days cost with its backtest, and checks on how the money is spread |
 | `GET` | `/api/portfolio/mirror` | What your own trade log says about how you trade: the disposition ratio, hold times, what happened next, and turnover, each with a significance test |
+| `GET` | `/api/portfolio/settlement` | Settled and unsettled cash, money still on its way, and any good faith violations in the history |
 | `POST` | `/api/lab/search` | Try every setting of some trading ideas on a ticker, your own prices or a patternless market, and say whether the best was luck. Saves nothing |
 | `GET` / `PUT` | `/api/portfolio/rebalance`, `/api/portfolio/targets` | Drift from your target allocation and the trades to fix it; set the targets |
 | `POST` / `GET` | `/api/orders`, `/api/orders/open` | Place an order; order history; open orders |
@@ -468,17 +471,19 @@ MERIDIAN_TEST_MYSQL_USER=root MERIDIAN_TEST_MYSQL_PASSWORD=test \
 
 - **Load and consistency.** [`scripts/load-test`](scripts/load-test/README.md) runs many users trading at once and WebSocket fan-out, then checks that cash and shares add up.
 
-- **Checked against something that is not this code.** The tail-risk figures (Value at Risk, Expected Shortfall and the three backtests) exist three times: in Java, in the browser demo's JavaScript, and in `tools/tail_risk_reference.py`, which works them out in numpy and scipy from the published definitions. All three are held to one worked example in `docs/tail/`, and CI reruns the Python so the other two cannot drift. To redo the expectations after a deliberate change:
+- **Checked against something that is not this code.** Two sets of figures exist three times over: in Java, in the browser demo's JavaScript, and in a Python script that works them out from the published definitions. The tail-risk figures (Value at Risk, Expected Shortfall and the three backtests) are held to the worked example in `docs/tail/`; the settlement figures (cycle dates, the settled and unsettled split, and the good faith violations) to the trade history in `docs/settlement/`. CI reruns both scripts on every push, so neither of the other two copies can drift. To redo the expectations after a deliberate change:
 
 ```sh
 pip install numpy scipy
-python3 tools/tail_risk_reference.py --check   # what CI runs
-python3 tools/tail_risk_reference.py --write   # after a deliberate change
+python3 tools/tail_risk_reference.py --check     # what CI runs
+python3 tools/tail_risk_reference.py --write     # after a deliberate change
+python3 tools/settlement_reference.py --check    # the settlement figures; needs numpy only
+python3 tools/settlement_reference.py --write
 ```
 
 - **The strategy lab, the same way.** `tools/strategy_lab_reference.py` writes the example that the Java and the JavaScript are both held to, and CI reruns it (`--check`; it needs only numpy). The claims are also attacked directly: prices are cut short at random to catch a rule reading the future, and 160 patternless markets are searched to see whether the 5% test is fooled more than it should be.
 
-CI (`.github/workflows/ci.yml`) runs the backend tests, the MySQL tests, the frontend tests and build, the tail-risk and strategy lab reference checks, and a Docker image build on every push.
+CI (`.github/workflows/ci.yml`) runs the backend tests, the MySQL tests, the frontend tests and build, the tail-risk, settlement and strategy lab reference checks, and a Docker image build on every push.
 
 ## Project structure
 
@@ -551,6 +556,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 
 ### Added since v1.0.0
 
+- **Settlement (December 2026):** what the cash is really worth once T+1 is taken into account, and the good faith violations a real cash account would have recorded.
 - **UK capital gains (December 2026):** HMRC's share matching rules, tested against HMRC's worked examples.
 - **Balance check (December 2026):** building it found two bugs, both fixed: withdrawals from one endpoint were recorded as money in, and a trade could round its balance and its history differently by 0.0001.
 - **Safe to send twice (December 2026):** a lost answer no longer risks a second order, deposit, conversion or recurring buy.
@@ -578,7 +584,7 @@ Add a new file `meridian-backend/src/main/resources/db/migration/V<n>__descripti
 | Built | 18 Sep – 11 Oct 2026 |
 | Backend | about 10,000 lines of Java, 13 Flyway migrations |
 | Frontend | about 7,200 lines of React, 49 components |
-| Tests | 316 backend + 210 frontend, plus load and consistency scripts |
+| Tests | 594 backend + 490 frontend, plus load and consistency scripts |
 
 ### If it is picked up again
 

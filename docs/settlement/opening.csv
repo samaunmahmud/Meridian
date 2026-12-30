@@ -1,0 +1,4 @@
+# Cash the account opened with, by currency. Settled by definition: it is nobody's proceeds.
+currency,amount
+USD,1000.00
+GBP,6000.00

@@ -68,6 +68,15 @@ class ArchitectureTest {
     }
 
     @Test
+    void theSettlementArithmeticDependsOnNothingButJava() {
+        classes().that().resideInAPackage("..settlement..")
+                .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.meridian.backend.settlement")
+                .because("the cycles and the cash ledger can then be checked against an independent implementation "
+                        + "without a database or a clock")
+                .check(APP);
+    }
+
+    @Test
     void theStrategyLabDependsOnNothingButJava() {
         classes().that().resideInAPackage("..service.lab..")
                 .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.meridian.backend.service.lab")
