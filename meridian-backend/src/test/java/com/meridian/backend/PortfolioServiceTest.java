@@ -4,6 +4,7 @@ import com.meridian.backend.dto.OrderRequest;
 import com.meridian.backend.dto.OrderResponse;
 import com.meridian.backend.dto.TransactionResponse;
 import com.meridian.backend.exception.InsufficientFundsException;
+import com.meridian.backend.exception.InvalidRequestException;
 import com.meridian.backend.exception.InsufficientSharesException;
 import com.meridian.backend.model.Holding;
 import com.meridian.backend.model.OrderKind;
@@ -74,6 +75,41 @@ class PortfolioServiceTest extends IntegrationTestBase {
 
         assertThat(order.realizedPnL()).isEqualByComparingTo("60.00"); // (100 - 80) * 3
         assertThat(portfolioOf(user).getCashBalance()).isEqualByComparingTo("299.00"); // 300 - $1.00 minimum fee
+        assertThat(holdingRepository.findByPortfolioId(portfolioOf(user).getId())).isEmpty();
+    }
+
+    @Test
+    void aSaleTooSmallToCoverItsCommissionIsRefused() {
+        // Commission has a $1.00 floor. Nibbling a tenth of a share at $5 raises 50p, so the sale used to take a
+        // net 50p OFF the cash balance: money leaving on a sale, with nothing said about it.
+        User user = newUser("0.00");
+        Ticker ticker = newTicker("5.00");
+        holdingRepository.save(new Holding(portfolioOf(user), ticker, new BigDecimal("3"), new BigDecimal("4.00")));
+
+        assertThatThrownBy(() -> orderService.placeOrder(market(ticker, OrderType.SELL, "0.1"), user))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("cost you more than it pays");
+
+        assertThat(portfolioOf(user).getCashBalance()).isEqualByComparingTo("0.00");
+        Holding untouched = holdingRepository.findByPortfolioIdAndTickerId(portfolioOf(user).getId(), ticker.getId())
+                .orElseThrow();
+        assertThat(untouched.getQuantity()).isEqualByComparingTo("3"); // nothing sold, nothing charged
+    }
+
+    @Test
+    void aHoldingWorthLessThanTheCommissionCanStillBeClosed() {
+        // The refusal above must not strand anyone. A holding worth less than the commission would be unsellable if
+        // closing it were refused too, and being stuck with it is worse than paying to be rid of it, so selling the
+        // lot is allowed even though the cash balance falls.
+        User user = newUser("10.00");
+        Ticker ticker = newTicker("5.00");
+        holdingRepository.save(new Holding(portfolioOf(user), ticker, new BigDecimal("0.1"), new BigDecimal("4.00")));
+
+        OrderResponse order = orderService.placeOrder(market(ticker, OrderType.SELL, "0.1"), user);
+
+        assertThat(order.feeAmount()).isEqualByComparingTo("1.00");
+        // 50p in, $1.00 of commission out: down 50p, and the seller asked for it.
+        assertThat(portfolioOf(user).getCashBalance()).isEqualByComparingTo("9.50");
         assertThat(holdingRepository.findByPortfolioId(portfolioOf(user).getId())).isEmpty();
     }
 
