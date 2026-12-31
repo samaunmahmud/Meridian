@@ -148,6 +148,24 @@ class TradeExecutor {
         BigDecimal fee = feeService.commissionFor(proceeds);
         BigDecimal settled;
 
+        // Commission has a floor, so a small enough sale raises less than it costs and the cash balance goes DOWN on
+        // a sale. The non-USD branch below has always refused that, because a negative amount cannot be credited to a
+        // wallet; the USD branch did it quietly, which made the advice in that refusal ("sell it into your USD
+        // balance instead") point at the one path that loses you money without saying so.
+        //
+        // Refused here too now, with one exception: closing the position outright. Otherwise a leftover worth less
+        // than the commission could never be sold at all, and being stuck with it is worse than paying to be rid of
+        // it. That is a choice the seller makes by selling the lot, not a surprise on the way past.
+        boolean closesThePosition = holding.getQuantity().compareTo(quantity) == 0;
+        if (settlement == SupportedCurrency.USD && fee.compareTo(proceeds) >= 0 && !closesThePosition) {
+            throw new InvalidRequestException(
+                    "Selling " + quantity.stripTrailingZeros().toPlainString() + " " + ticker.getSymbol()
+                            + " raises $" + proceeds.setScale(2, RoundingMode.HALF_UP).toPlainString()
+                            + " and the commission on it is $" + fee.setScale(2, RoundingMode.HALF_UP).toPlainString()
+                            + ", so the sale would cost you more than it pays. Sell more of it, or sell the whole "
+                            + "holding to close it.");
+        }
+
         if (settlement == SupportedCurrency.USD) {
             BigDecimal afterProceeds = portfolio.getCashBalance().add(proceeds);
             BigDecimal afterFee = afterProceeds.subtract(fee);
