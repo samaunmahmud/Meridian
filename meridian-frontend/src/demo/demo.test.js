@@ -106,6 +106,26 @@ describe("trading", () => {
     balances(x);
   });
 
+  it("refuses a sale too small to cover its commission, but still lets the holding be closed", () => {
+    const { x } = exchangeAt(OPEN);
+    // Commission has a $1 floor. A sliver of bitcoin worth less than that would take money off the balance on a
+    // sale, so the server refuses it and so does the demo.
+    const before = x.portfolio().holdings.find((h) => h.symbol === "BTC").quantity;
+    expect(() => x.place(order("BTC", "SELL", 0.00001))).toThrow(/cost you more than it pays/);
+    expect(x.portfolio().holdings.find((h) => h.symbol === "BTC").quantity).toBe(before);
+
+    // A whole holding worth less than the commission can still be sold, or it could never be got rid of. The cash
+    // goes down, and that is the seller's choice rather than a surprise.
+    const cashBefore = x.portfolio().cashBalance;
+    x.place(order("KO", "BUY", 0.001));
+    const owned = x.portfolio().holdings.find((h) => h.symbol === "KO").quantity;
+    expect(owned).toBeCloseTo(0.001, 9);
+    x.place(order("KO", "SELL", 0.001));
+    expect(x.portfolio().holdings.find((h) => h.symbol === "KO")).toBeUndefined();
+    // Two $1 commissions, and the shares bought back at about what they sold for.
+    expect(x.portfolio().cashBalance).toBeLessThan(cashBefore - 1.9);
+  });
+
   it("won't sell shares that an open order already holds", () => {
     const { x } = exchangeAt(OPEN);
     const { quantity, availableQuantity } = x.portfolio().holdings.find((h) => h.symbol === "NVDA");
