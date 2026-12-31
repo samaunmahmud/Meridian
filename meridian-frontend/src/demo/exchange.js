@@ -121,6 +121,18 @@ export function createExchange(clock = Date.now) {
     }
     const owned = positions(at).get(order.symbol);
     if (!buying && (owned?.quantity ?? 0) < order.quantity) throw new Refused(`You have ${owned?.quantity ?? 0} ${order.symbol} to sell`);
+    // Commission has a floor, so a small enough sale raises less than it costs and the balance falls on a sale. The
+    // server refuses that, and the demo has to refuse it the same way or it teaches the wrong thing. Closing the
+    // position outright is the exception, because otherwise a leftover worth less than the commission could never be
+    // sold at all — except into another wallet, where a negative amount cannot be credited.
+    if (!buying && fee >= notional) {
+      if ((owned?.quantity ?? 0) !== order.quantity) {
+        throw new Refused(`Selling ${order.quantity} ${order.symbol} raises ${money(notional)} and the commission on it is ${money(fee)}, so the sale would cost you more than it pays. Sell more of it, or sell the whole holding to close it.`);
+      }
+      if (currency !== "USD") {
+        throw new Refused(`This sale is worth less than its commission; sell it into your USD balance instead`);
+      }
+    }
     Object.assign(order, {
       status: "FILLED", price, feeAmount: fee, executedAt: isoAt(at),
       referencePrice: cost?.referencePrice ?? null,
